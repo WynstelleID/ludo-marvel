@@ -1,14 +1,19 @@
 import { motion } from 'framer-motion';
 import { audioManager } from '../../audio/AudioManager';
-import { FACTION_LIST, type FactionId } from '../../config/factions';
+import { FACTION_LIST, getHeroDisplayName, type FactionId } from '../../config/factions';
 import { useReducedMotion } from '../../hooks/useMediaQuery';
-import { useUiStore, type PlayerCount } from '../../stores/uiStore';
+import { useUiStore } from '../../stores/uiStore';
 import { AudioQuickControls } from '../ui/AudioQuickControls';
 import { BrandLogo } from '../ui/BrandLogo';
-import { FactionSigil, PlayIcon, SettingsIcon, SparkleIcon } from '../ui/Icons';
+import {
+  CpuIcon,
+  FactionSigil,
+  PlayIcon,
+  SettingsIcon,
+  SparkleIcon,
+  UsersIcon,
+} from '../ui/Icons';
 import { InstallAppButton } from '../ui/InstallAppButton';
-
-const PLAYER_COUNTS: PlayerCount[] = [2, 3, 4];
 
 function factionChipStyle(factionId: FactionId) {
   const { palette } = FACTION_LIST.find((faction) => faction.id === factionId)!;
@@ -20,8 +25,6 @@ function factionChipStyle(factionId: FactionId) {
 }
 
 export function MainMenu() {
-  const playerCount = useUiStore((state) => state.playerCount);
-  const setPlayerCount = useUiStore((state) => state.setPlayerCount);
   const setScreen = useUiStore((state) => state.setScreen);
   const openSettings = useUiStore((state) => state.openSettings);
   const reducedMotion = useReducedMotion();
@@ -35,7 +38,7 @@ export function MainMenu() {
   const handlePlay = () => {
     void audioManager.unlock();
     audioManager.playClick();
-    setScreen('select');
+    setScreen('setup');
   };
 
   const handleOpenSettings = () => {
@@ -107,53 +110,44 @@ export function MainMenu() {
                 <div className="mb-5">
                   <div className="mb-2.5 flex items-center justify-between">
                     <span className="text-[10px] font-bold uppercase tracking-[0.26em] text-sky-200/65">
-                      Match size
+                      Match setup
                     </span>
                     <span className="text-[11px] font-semibold text-slate-300/80">
-                      {playerCount} players
+                      PvP or PvC
                     </span>
                   </div>
-                  <div
-                    className="grid grid-cols-3 gap-2"
-                    role="group"
-                    aria-label="Player count"
-                  >
-                    {PLAYER_COUNTS.map((count) => {
-                      const selected = playerCount === count;
-                      return (
-                        <button
-                          key={count}
-                          type="button"
-                          className={`focus-ring relative overflow-hidden rounded-2xl border px-3 py-2.5 text-center transition ${
-                            selected
-                              ? 'border-sky-300/70 bg-gradient-to-br from-sky-500/30 via-blue-600/25 to-indigo-600/25 text-white shadow-[0_0_28px_rgba(74,135,255,0.24)]'
-                              : 'border-slate-600/35 bg-slate-950/35 text-slate-300 hover:border-slate-400/50 hover:bg-slate-800/40'
-                          }`}
-                          aria-pressed={selected}
-                          onClick={() => {
-                            setPlayerCount(count);
-                            audioManager.playClick();
-                          }}
-                        >
-                          <span className="block text-2xl font-black leading-none">
-                            {count}
-                          </span>
-                          <span className="mt-1 block text-[9px] font-bold uppercase tracking-[0.2em] opacity-75">
-                            Players
-                          </span>
-                          {selected ? (
-                            <motion.span
-                              layoutId="player-count-glow"
-                              className="absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-gradient-to-r from-transparent via-sky-300 to-transparent"
-                            />
-                          ) : null}
-                        </button>
-                      );
-                    })}
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <div className="rounded-2xl border border-sky-200/15 bg-sky-400/[0.06] px-3 py-2.5">
+                      <div className="flex items-center gap-1.5 text-[9px] font-black uppercase tracking-[0.14em] text-sky-100/85">
+                        <UsersIcon className="h-3.5 w-3.5" />
+                        Mode
+                      </div>
+                      <div className="mt-1 text-[11px] font-semibold text-slate-300/80">
+                        Player vs Player or Player vs Computer
+                      </div>
+                    </div>
+                    <div className="rounded-2xl border border-violet-200/15 bg-violet-400/[0.06] px-3 py-2.5">
+                      <div className="flex items-center gap-1.5 text-[9px] font-black uppercase tracking-[0.14em] text-violet-100/85">
+                        <CpuIcon className="h-3.5 w-3.5" />
+                        Seats
+                      </div>
+                      <div className="mt-1 text-[11px] font-semibold text-slate-300/80">
+                        2–4 players, including COM 1 / COM 2
+                      </div>
+                    </div>
+                    <div className="rounded-2xl border border-amber-200/15 bg-amber-300/[0.05] px-3 py-2.5">
+                      <div className="flex items-center gap-1.5 text-[9px] font-black uppercase tracking-[0.14em] text-amber-100/85">
+                        <SparkleIcon className="h-3.5 w-3.5" />
+                        Heroes
+                      </div>
+                      <div className="mt-1 text-[11px] font-semibold text-slate-300/80">
+                        Random, unique superheroes for every match
+                      </div>
+                    </div>
                   </div>
                   <p className="mt-2.5 text-[11px] leading-relaxed text-slate-400/85">
-                    Two players start on opposite corners. Three or four fill the arena
-                    clockwise.
+                    Choose mode, participant mix, and player names in the next screen before
+                    the random superhero reveal.
                   </p>
                 </div>
 
@@ -167,7 +161,7 @@ export function MainMenu() {
                   <PlayIcon className="h-5 w-5 sm:h-6 sm:w-6" />
                   <span>Play</span>
                   <span className="ml-auto hidden text-[9px] font-bold tracking-[0.22em] text-blue-100/70 sm:inline">
-                    Choose heroes
+                    Setup match
                   </span>
                 </motion.button>
 
@@ -196,7 +190,7 @@ export function MainMenu() {
                   style={factionChipStyle(faction.id)}
                 >
                   <FactionSigil factionId={faction.id} className="h-4 w-4" />
-                  <span>{faction.name}</span>
+                  <span>{getHeroDisplayName(faction.id)}</span>
                 </div>
               ))}
             </motion.div>
@@ -209,7 +203,9 @@ export function MainMenu() {
               <span className="h-1 w-1 rounded-full bg-slate-500/50" />
               <span>Scroll or pinch to zoom</span>
               <span className="h-1 w-1 rounded-full bg-slate-500/50" />
-              <span>2–4 local players</span>
+              <span>PvP or PvC</span>
+              <span className="h-1 w-1 rounded-full bg-slate-500/50" />
+              <span>2–4 participants</span>
             </motion.div>
           </div>
         </main>

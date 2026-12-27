@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { GameShell } from './components/game/GameShell';
-import { FactionSelect } from './components/menus/FactionSelect';
 import { MainMenu } from './components/menus/MainMenu';
+import { GameSetup } from './components/setup/GameSetup';
+import { SuperheroAssignment } from './components/setup/SuperheroAssignment';
 import { SettingsModal } from './components/ui/SettingsModal';
 import { ToastViewport } from './components/ui/ToastViewport';
 import { useAudioLifecycle, useVisibilityLifecycle } from './hooks/useLifecycle';
@@ -37,7 +38,8 @@ export default function App() {
       <div className="app-vignette" aria-hidden="true" />
       <AnimatePresence mode="wait">
         {screen === 'menu' ? <MainMenu key="menu" /> : null}
-        {screen === 'select' ? <FactionSelect key="select" /> : null}
+        {screen === 'setup' ? <GameSetup key="setup" /> : null}
+        {screen === 'assignment' ? <SuperheroAssignment key="assignment" /> : null}
         {screen === 'game' ? <GameShell key="game" /> : null}
       </AnimatePresence>
       <SettingsModal />

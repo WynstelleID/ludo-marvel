@@ -22,6 +22,7 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
   if (!player) return null;
   const faction = FACTIONS[player.factionId];
   const palette = faction.palette;
+  const isComputerTurn = player.participantType === 'computer';
   const phase = displayedState.phase;
   const upcomingPreview = phase === 'roll' ? getNextRollDiePreview(displayedState, seat) : null;
 
@@ -186,10 +187,35 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
     buttonLabel = 'Move Token';
   }
 
-  const canRoll = !locked && phase === 'roll' && !activeStep;
+  if (isComputerTurn && !activeStep && phase !== 'gameOver') {
+    buttonLabel = 'COM Turn';
+    if (phase === 'skillTarget') {
+      caption = 'Targeting';
+      statusText = `${player.name} is choosing targets…`;
+    } else if (phase === 'move') {
+      caption = displayedState.rollHidden
+        ? 'Hidden roll'
+        : `D${displayedState.diceType?.slice(1) ?? '6'} roll`;
+      statusText = `${player.name} is moving a token…`;
+    } else {
+      caption = upcomingPreview?.doomPassive
+        ? 'D8 active'
+        : upcomingPreview?.mindHexCurse
+          ? 'D4 curse'
+          : 'COM turn';
+      statusText = `${player.name} is thinking…`;
+    }
+  }
+
+  const canRoll = !locked && phase === 'roll' && !activeStep && !isComputerTurn;
   const canSubmitMove =
-    !locked && phase === 'move' && selectedTokenId !== null && !activeStep;
-  const pickingTarget = !locked && phase === 'skillTarget' && !activeStep;
+    !locked &&
+    phase === 'move' &&
+    selectedTokenId !== null &&
+    !activeStep &&
+    !isComputerTurn;
+  const pickingTarget =
+    !locked && phase === 'skillTarget' && !activeStep && !isComputerTurn;
   const buttonActive = canRoll || canSubmitMove;
   const showValue = rolling ? null : dieValue;
   const compactCaption = caption === 'Current roll' ? 'Roll' : caption;
@@ -211,28 +237,34 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
           ? 'Over'
           : buttonLabel === 'Choose Target'
             ? 'Target'
-            : caption.includes('rolling') || buttonLabel === 'Rolling…'
-              ? 'Rolling'
-              : 'Wait';
+            : buttonLabel === 'COM Turn'
+              ? 'COM'
+              : caption.includes('rolling') || buttonLabel === 'Rolling…'
+                ? 'Rolling'
+                : 'Wait';
 
   const compactStatusText =
-    phase === 'roll'
-      ? upcomingPreview?.doomPassive
-        ? 'D8 active'
-        : upcomingPreview?.mindHexCurse
-          ? 'D4 curse'
-          : 'Roll the dice'
-      : phase === 'skillTarget'
-        ? 'Choose targets'
+    isComputerTurn && !activeStep && phase !== 'gameOver'
+      ? phase === 'skillTarget'
+        ? 'Target'
         : phase === 'move'
-          ? displayedState.rollHidden
-            ? 'Hidden roll'
-            : selectedTokenId
-              ? 'Tap Move'
-              : 'Pick token'
-          : phase === 'gameOver'
-            ? 'Match complete'
-            : statusText;
+          ? 'Moving'
+          : 'Thinking'
+      : phase === 'roll'
+        ? upcomingPreview?.doomPassive
+          ? 'D8 active'
+          : upcomingPreview?.mindHexCurse
+            ? 'D4 curse'
+            : 'Ready'
+        : phase === 'skillTarget'
+          ? 'Target'
+          : phase === 'move'
+            ? displayedState.rollHidden
+              ? 'Hidden'
+              : 'Move'
+            : phase === 'gameOver'
+              ? 'Done'
+              : statusText;
 
   const handleRoll = () => {
     void audioManager.unlock();
@@ -281,6 +313,7 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
           type="button"
           className="btn-primary focus-ring min-w-[72px] flex-none px-3 py-2.5 text-[10px] tracking-[0.08em]"
           aria-disabled={!buttonActive}
+          disabled={isComputerTurn}
           aria-label={buttonLabel}
           onClick={handleRoll}
         >
@@ -385,6 +418,7 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
           type="button"
           className="btn-primary focus-ring min-w-[122px] flex-none px-4 py-3 text-[11px] tracking-[0.1em]"
           aria-disabled={!buttonActive}
+          disabled={isComputerTurn}
           aria-label={buttonLabel}
           onClick={handleRoll}
         >

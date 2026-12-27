@@ -585,7 +585,10 @@ export function TokenLayer() {
   );
 
   const interactive = screen === 'game' && !!displayedState && !showResults;
-  const canInteract = interactive && !locked;
+  const activePlayerForTurn =
+    activeSeat !== null && displayedState ? displayedState.players[activeSeat] : null;
+  const activeComputer = activePlayerForTurn?.participantType === 'computer';
+  const canInteract = interactive && !locked && !activeComputer;
 
   const selectedToken = selectedTokenId
     ? (tokens.find((token) => token.id === selectedTokenId) ?? null)
@@ -673,7 +676,7 @@ export function TokenLayer() {
             view={view}
             assets={assets}
             ringState={ringState}
-            interactive={interactive}
+            interactive={interactive && !activeComputer}
             canHover={targetable || isOwnTurn}
             isSelected={isSelected}
             statusTypes={statusTypesById.get(view.token.id) ?? []}

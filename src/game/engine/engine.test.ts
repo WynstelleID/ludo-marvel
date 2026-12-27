@@ -85,6 +85,60 @@ describe('match setup and core Ludo rules', () => {
     expect(() => createMatch(['doom'])).toThrow();
   });
 
+  it('stores participant names and human/computer types from setup metadata', () => {
+    const state = createMatch(
+      ['doom', 'scarlet', 'thor', 'sentry'],
+      'metadata',
+      [
+        { name: 'Alice', participantType: 'human' },
+        { name: 'Bob', participantType: 'human' },
+        { name: 'Cara', participantType: 'human' },
+        { name: 'COM 1', participantType: 'computer' },
+      ],
+    );
+    expect(state.players[0]).toMatchObject({
+      name: 'Alice',
+      participantType: 'human',
+      factionId: 'doom',
+    });
+    expect(state.players[1]).toMatchObject({ name: 'Bob', participantType: 'human' });
+    expect(state.players[2]).toMatchObject({ name: 'Cara', participantType: 'human' });
+    expect(state.players[3]).toMatchObject({
+      name: 'COM 1',
+      participantType: 'computer',
+      factionId: 'sentry',
+    });
+
+    const fallback = createMatch(['doom', 'scarlet'], 'metadata-fallback', [
+      { name: '  ', participantType: 'human' },
+      { name: '', participantType: 'computer' },
+    ]);
+    expect(fallback.players[0]).toMatchObject({
+      name: 'Player 1',
+      participantType: 'human',
+    });
+    expect(fallback.players[2]).toMatchObject({
+      name: 'COM 1',
+      participantType: 'computer',
+    });
+
+    const legacy = createMatch(['doom', 'scarlet'], 'legacy');
+    expect(legacy.players[0]).toMatchObject({
+      name: 'Player 1',
+      participantType: 'human',
+    });
+    expect(legacy.players[2]).toMatchObject({
+      name: 'Player 2',
+      participantType: 'human',
+    });
+
+    expect(() =>
+      createMatch(['doom', 'scarlet'], 'bad-meta', [
+        { name: 'Only one', participantType: 'human' },
+      ]),
+    ).toThrow();
+  });
+
   it('deploys only on a 6, exits base, and grants an extra roll', () => {
     const state = createMatch(['scarlet', 'doom'], 'deploy');
     const rolled = ok(reduce(state, { type: 'ROLL' }, scriptedRng([6])));

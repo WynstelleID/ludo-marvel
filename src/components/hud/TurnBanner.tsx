@@ -19,6 +19,7 @@ function getPhaseHint(
   hasValidMoves: boolean,
   doomPassive: boolean,
   mindHexCurse: boolean,
+  computerTurn: boolean,
 ): string {
   if (state.phase === 'gameOver') return 'Match complete';
   if (locked && activeStep) {
@@ -53,6 +54,11 @@ function getPhaseHint(
         if (step.noticeType === 'extraTurn') return 'Extra turn earned';
         return 'Turn skipped';
     }
+  }
+  if (computerTurn) {
+    if (state.phase === 'skillTarget') return 'COM is choosing targets…';
+    if (state.phase === 'move') return 'COM is moving a token…';
+    return 'COM is thinking…';
   }
   if (state.phase === 'skillTarget' && state.pendingSkill) {
     const definition = getPendingSkillDefinition(state);
@@ -94,6 +100,7 @@ export function TurnBanner() {
 
   const faction = FACTIONS[player.factionId];
   const palette = faction.palette;
+  const isComputer = player.participantType === 'computer';
   const preview = getNextRollDiePreview(displayedState, seat);
   const hint = getPhaseHint(
     displayedState,
@@ -103,6 +110,7 @@ export function TurnBanner() {
     displayedMoves.length > 0,
     preview.doomPassive,
     preview.mindHexCurse,
+    isComputer,
   );
 
   return (
@@ -135,18 +143,25 @@ export function TurnBanner() {
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
           <span className="hidden text-[8px] font-black uppercase tracking-[0.22em] text-slate-400/80 sm:inline sm:text-[9px]">
-            Current turn
+            Current turn · {faction.name}
           </span>
           <span className="text-[8px] font-black uppercase tracking-[0.2em] text-slate-400/80 sm:hidden">
-            Turn
+            {faction.name}
           </span>
           <span
             className="inline-block h-1.5 w-1.5 rounded-full"
             style={{ background: palette.accent, boxShadow: `0 0 8px ${palette.glow}` }}
           />
         </div>
-        <div className="mt-0.5 truncate text-[15px] font-black leading-tight tracking-tight text-white sm:text-lg">
-          {faction.name}
+        <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-[15px] font-black leading-tight tracking-tight text-white sm:text-lg">
+            {player.name}
+          </span>
+          {isComputer ? (
+            <span className="flex-none rounded border border-amber-200/25 bg-amber-200/10 px-1.5 py-0.5 text-[7px] font-black uppercase tracking-[0.1em] text-amber-100/85">
+              COM
+            </span>
+          ) : null}
         </div>
         <div
           className="mt-0.5 line-clamp-2 text-[10px] font-semibold leading-snug sm:text-[11px]"

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { FACTIONS } from '../../config/factions';
+import { getActiveSeat } from '../../game/engine/moves';
 import {
   getPlayerSummaries,
   getPlayerEffectStatuses,
@@ -13,17 +14,17 @@ import { FactionSigil } from '../ui/Icons';
 function GaugeBars({
   gauge,
   palette,
-  factionName,
+  playerName,
 }: {
   gauge: number;
   palette: FactionPalette;
-  factionName: string;
+  playerName: string;
 }) {
   return (
     <div
       className="mt-1 flex items-center gap-1"
       role="img"
-      aria-label={`${factionName} Gauge ${gauge} of 3`}
+      aria-label={`${playerName} Gauge ${gauge} of 3`}
     >
       {[0, 1, 2].map((index) => {
         const filled = index < gauge;
@@ -72,7 +73,11 @@ export function PlayerStrip() {
 
   if (!displayedState) return null;
 
-  const targetingPlayers = displayedState.phase === 'skillTarget';
+  const activeSeat = displayedState.phase !== 'gameOver' ? getActiveSeat(displayedState) : null;
+  const activeComputer =
+    activeSeat !== null &&
+    displayedState.players[activeSeat]?.participantType === 'computer';
+  const targetingPlayers = displayedState.phase === 'skillTarget' && !activeComputer;
   const targetSeatIds = new Set(
     targetingPlayers ? getSkillTargetSeatIds(displayedState) : [],
   );
@@ -86,6 +91,7 @@ export function PlayerStrip() {
         const faction = FACTIONS[summary.player.factionId];
         const palette = faction.palette;
         const active = summary.isActive;
+        const isComputer = summary.player.participantType === 'computer';
         const effects = getPlayerEffectStatuses(displayedState, summary.seat);
         const targetable = targetingPlayers && targetSeatIds.has(summary.seat);
         const targetSelected =
@@ -135,7 +141,7 @@ export function PlayerStrip() {
                 : undefined,
               opacity: active ? 1 : 0.9,
             }}
-            title={`${faction.name} — ${summary.tokensFinished}/4 tokens home, ${summary.player.stats.captures} captured, ${gauge}/3 Gauge`}
+            title={`${summary.player.name} (${faction.name}) — ${summary.tokensFinished}/4 tokens home, ${summary.player.stats.captures} captured, ${gauge}/3 Gauge${isComputer ? ', computer controlled' : ''}`}
           >
             <div
               className="grid h-7 w-7 flex-none place-items-center rounded-lg border"
@@ -152,12 +158,19 @@ export function PlayerStrip() {
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-1.5">
-                <span
-                  className={`truncate text-[10px] font-bold tracking-tight sm:text-[11px] ${
-                    active ? 'text-white' : 'text-slate-300'
-                  }`}
-                >
-                  {faction.name}
+                <span className="flex min-w-0 items-center gap-1">
+                  <span
+                    className={`truncate text-[10px] font-bold tracking-tight sm:text-[11px] ${
+                      active ? 'text-white' : 'text-slate-300'
+                    }`}
+                  >
+                    {summary.player.name}
+                  </span>
+                  {isComputer ? (
+                    <span className="flex-none rounded border border-amber-200/25 bg-amber-200/10 px-1 py-0.5 text-[6px] font-black uppercase tracking-[0.08em] text-amber-100/85">
+                      COM
+                    </span>
+                  ) : null}
                 </span>
                 <span className="flex flex-none items-center gap-1 text-[9px] font-bold tabular-nums text-slate-300/80">
                   <span style={{ color: active ? palette.accent : undefined }}>
@@ -168,7 +181,7 @@ export function PlayerStrip() {
               <GaugeBars
                 gauge={gauge}
                 palette={palette}
-                factionName={faction.name}
+                playerName={`${summary.player.name} · ${faction.name}`}
               />
               <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-white/[0.09]">
                 <div
@@ -202,9 +215,13 @@ export function PlayerStrip() {
                 </div>
               ) : summary.player.stats.captures > 0 ? (
                 <div className="mt-0.5 hidden text-[8px] font-bold uppercase tracking-[0.12em] text-slate-400/65 sm:block">
-                  {summary.player.stats.captures} captured
+                  {faction.name} · {summary.player.stats.captures} captured
                 </div>
-              ) : null}
+              ) : (
+                <div className="mt-0.5 hidden text-[8px] font-bold uppercase tracking-[0.12em] text-slate-400/65 sm:block">
+                  {faction.name}
+                </div>
+              )}
             </div>
             {targetSelected ? (
               <span

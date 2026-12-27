@@ -1,8 +1,9 @@
 import type { FactionId } from '../../config/factions';
 import type { Seat } from '../board/geometry';
 import type { StatusEffectType } from '../status/statusConfig';
+import type { ParticipantType } from '../setup/participants';
 
-export type { Seat, StatusEffectType };
+export type { Seat, StatusEffectType, ParticipantType };
 
 export type DieType = 'd3' | 'd4' | 'd6' | 'd8';
 export type GamePhase = 'roll' | 'move' | 'skillTarget' | 'gameOver';
@@ -56,6 +57,8 @@ export interface PlayerStats {
 export interface PlayerState {
   seat: Seat;
   factionId: FactionId;
+  name: string;
+  participantType: ParticipantType;
   tokens: TokenState[];
   gauge: number;
   stats: PlayerStats;

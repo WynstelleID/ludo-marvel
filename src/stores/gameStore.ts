@@ -15,10 +15,15 @@ import {
   getTokenStatus,
 } from '../game/engine/selectors';
 import type {
+  MatchParticipant,
+  ParticipantSlot,
+} from '../game/setup/participants';
+import type {
   ActiveSkillType,
   GameAction,
   GameEvent,
   GameState,
+  PlayerState,
   RollModification,
   Seat,
   TokenVictim,
@@ -84,6 +89,7 @@ interface GameStore {
   displayedState: GameState | null;
   pendingState: GameState | null;
   activeFactions: FactionId[];
+  activeRoster: MatchParticipant[];
   activeStep: ActiveStep | null;
   overrides: Record<string, TokenVisualOverride>;
   locked: boolean;
@@ -94,19 +100,19 @@ interface GameStore {
   notifications: GameNotification[];
   toast: GameToast | null;
   showResults: boolean;
-  initMatch: (factions: FactionId[]) => void;
+  initMatch: (factions: FactionId[], participants?: readonly ParticipantSlot[]) => void;
   clearMatch: () => void;
   restartMatch: () => void;
-  rollDice: () => void;
+  rollDice: (automated?: boolean) => void;
   selectToken: (tokenId: string | null) => void;
   openTokenChooser: (tokenIds: string[]) => void;
   closeTokenChooser: () => void;
-  beginSkill: (skillType: ActiveSkillType) => void;
-  toggleSkillTokenTarget: (tokenId: string) => void;
-  toggleSkillSeatTarget: (seat: Seat) => void;
-  confirmSkill: () => void;
-  cancelSkill: () => void;
-  moveToken: (tokenId: string) => void;
+  beginSkill: (skillType: ActiveSkillType, automated?: boolean) => void;
+  toggleSkillTokenTarget: (tokenId: string, automated?: boolean) => void;
+  toggleSkillSeatTarget: (seat: Seat, automated?: boolean) => void;
+  confirmSkill: (automated?: boolean) => void;
+  cancelSkill: (automated?: boolean) => void;
+  moveToken: (tokenId: string, automated?: boolean) => void;
   moveSelectedToken: () => void;
   pushToast: (text: string, tone?: ToastTone) => void;
   dismissToast: (id: string) => void;
@@ -129,6 +135,16 @@ let notificationCounter = 0;
 let toastTimer: number | null = null;
 
 const EMPTY_SKILL_SELECTIONS: SkillSelections = { tokenIds: [], seats: [] };
+
+function getActivePlayerFromState(state: GameState | null): PlayerState | null {
+  if (!state || state.phase === 'gameOver') return null;
+  const seat = getActiveSeat(state);
+  return state.players[seat] ?? null;
+}
+
+function isComputerActive(state: GameState | null): boolean {
+  return getActivePlayerFromState(state)?.participantType === 'computer';
+}
 
 function scheduleToastClear(id: string): void {
   if (typeof window === 'undefined') return;
@@ -789,6 +805,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   displayedState: null,
   pendingState: null,
   activeFactions: [],
+  activeRoster: [],
   activeStep: null,
   overrides: {},
   locked: false,
@@ -800,13 +817,25 @@ export const useGameStore = create<GameStore>((set, get) => ({
   toast: null,
   showResults: false,
 
-  initMatch: (factions) => {
+  initMatch: (factions, participants) => {
     cancelPresentation();
-    const match = createMatch(factions);
+    const match = createMatch(factions, undefined, participants);
+    const activeRoster: MatchParticipant[] = match.order.flatMap((seat) => {
+      const player = match.players[seat];
+      if (!player) return [];
+      return [
+        {
+          factionId: player.factionId,
+          name: player.name,
+          participantType: player.participantType,
+        },
+      ];
+    });
     set({
       displayedState: match,
       pendingState: null,
       activeFactions: [...factions],
+      activeRoster,
       activeStep: null,
       overrides: {},
       locked: false,
@@ -826,6 +855,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       displayedState: null,
       pendingState: null,
       activeFactions: [],
+      activeRoster: [],
       activeStep: null,
       overrides: {},
       locked: false,
@@ -840,13 +870,20 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   restartMatch: () => {
+    const roster = get().activeRoster;
+    if (roster.length >= 2) {
+      const factions = roster.map((participant) => participant.factionId);
+      get().initMatch(factions, roster);
+      return;
+    }
     const factions = get().activeFactions;
     if (factions.length >= 2) get().initMatch(factions);
   },
 
-  rollDice: () => {
+  rollDice: (automated = false) => {
     const state = get();
     if (!state.displayedState) return;
+    if (!automated && isComputerActive(state.displayedState)) return;
     if (state.locked) {
       state.pushToast('The dice is already in motion.', 'info');
       return;
@@ -867,6 +904,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = get();
     const match = state.displayedState;
     if (!match) return;
+    if (isComputerActive(match)) return;
     if (state.locked) {
       state.pushToast('Wait for the current action to finish.', 'info');
       return;
@@ -914,7 +952,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   openTokenChooser: (tokenIds) => {
     const state = get();
-    if (state.locked || !state.displayedState || tokenIds.length < 2) return;
+    if (
+      state.locked ||
+      !state.displayedState ||
+      isComputerActive(state.displayedState) ||
+      tokenIds.length < 2
+    ) {
+      return;
+    }
     set({ tokenChooserIds: [...tokenIds] });
   },
 
@@ -922,10 +967,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (get().tokenChooserIds !== null) set({ tokenChooserIds: null });
   },
 
-  beginSkill: (skillType) => {
+  beginSkill: (skillType, automated = false) => {
     const state = get();
     const match = state.displayedState;
     if (!match) return;
+    if (!automated && isComputerActive(match)) return;
     if (state.locked) {
       state.pushToast('Wait for the current action to finish.', 'info');
       return;
@@ -945,10 +991,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
     dispatchAction({ type: 'BEGIN_SKILL', skillType });
   },
 
-  toggleSkillTokenTarget: (tokenId) => {
+  toggleSkillTokenTarget: (tokenId, automated = false) => {
     const state = get();
     const match = state.displayedState;
     if (!match || state.locked) return;
+    if (!automated && isComputerActive(match)) return;
     if (match.phase !== 'skillTarget' || !match.pendingSkill) return;
     const validTokens = getSkillTargetTokenIds(match);
     if (!validTokens.includes(tokenId)) return;
@@ -966,13 +1013,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
       next = [...current, tokenId];
     }
     set({ skillSelections: { tokenIds: next, seats: [] } });
-    audioManager.playClick();
+    if (!automated) audioManager.playClick();
   },
 
-  toggleSkillSeatTarget: (seat) => {
+  toggleSkillSeatTarget: (seat, automated = false) => {
     const state = get();
     const match = state.displayedState;
     if (!match || state.locked) return;
+    if (!automated && isComputerActive(match)) return;
     if (match.phase !== 'skillTarget' || !match.pendingSkill) return;
     const validSeats = getSkillTargetSeatIds(match);
     if (!validSeats.includes(seat)) return;
@@ -990,13 +1038,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
       next = [...current, seat];
     }
     set({ skillSelections: { tokenIds: [], seats: next } });
-    audioManager.playClick();
+    if (!automated) audioManager.playClick();
   },
 
-  confirmSkill: () => {
+  confirmSkill: (automated = false) => {
     const state = get();
     const match = state.displayedState;
     if (!match) return;
+    if (!automated && isComputerActive(match)) return;
     if (state.locked) {
       state.pushToast('Wait for the current action to finish.', 'info');
       return;
@@ -1018,7 +1067,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       audioManager.playInvalid();
       return;
     }
-    audioManager.playClick();
+    if (!automated) audioManager.playClick();
     dispatchAction({
       type: 'CONFIRM_SKILL',
       targetTokenIds:
@@ -1032,23 +1081,25 @@ export const useGameStore = create<GameStore>((set, get) => ({
     });
   },
 
-  cancelSkill: () => {
+  cancelSkill: (automated = false) => {
     const state = get();
     const match = state.displayedState;
     if (!match) return;
+    if (!automated && isComputerActive(match)) return;
     if (state.locked) {
       state.pushToast('Wait for the current action to finish.', 'info');
       return;
     }
     if (match.phase !== 'skillTarget' || !match.pendingSkill) return;
-    audioManager.playClick();
+    if (!automated) audioManager.playClick();
     dispatchAction({ type: 'CANCEL_SKILL' });
   },
 
-  moveToken: (tokenId) => {
+  moveToken: (tokenId, automated = false) => {
     const state = get();
     const match = state.displayedState;
     if (!match) return;
+    if (!automated && isComputerActive(match)) return;
     if (state.locked) {
       state.pushToast('Wait for the current action to finish.', 'info');
       return;

@@ -28,6 +28,8 @@ export function GameOverModal() {
   const rankings = displayedState?.rankings ?? [];
   const winnerEntry = rankings.find((entry) => entry.rank === 1) ?? rankings[0];
   const winnerFaction = winnerEntry ? FACTIONS[winnerEntry.factionId] : null;
+  const winnerPlayer =
+    winnerEntry && displayedState ? displayedState.players[winnerEntry.seat] : null;
 
   const handlePlayAgain = () => {
     void audioManager.unlock();
@@ -116,7 +118,7 @@ export function GameOverModal() {
                     id="game-over-title"
                     className="text-3xl font-black leading-none tracking-tight text-white sm:text-[2.6rem]"
                   >
-                    {winnerFaction.name}{' '}
+                    {winnerPlayer?.name ?? winnerFaction.name}{' '}
                     <span
                       className="bg-clip-text text-transparent"
                       style={{
@@ -126,8 +128,15 @@ export function GameOverModal() {
                       wins!
                     </span>
                   </h1>
-                  <div className="mt-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-300/75 sm:text-sm">
-                    {winnerFaction.heroSubtitle}
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-300/75 sm:text-sm">
+                    <span>{winnerFaction.name}</span>
+                    <span className="h-1 w-1 rounded-full bg-slate-500/70" />
+                    <span>{winnerFaction.heroSubtitle}</span>
+                    {winnerPlayer?.participantType === 'computer' ? (
+                      <span className="rounded border border-amber-200/30 bg-amber-200/10 px-1.5 py-0.5 text-[8px] font-black tracking-[0.12em] text-amber-100/85">
+                        COM
+                      </span>
+                    ) : null}
                   </div>
                   <p className="mt-1.5 max-w-xl text-xs leading-relaxed text-slate-400/85 sm:text-[13px]">
                     All four tokens reached home. {winnerFaction.tagline}
@@ -153,6 +162,9 @@ export function GameOverModal() {
                     const faction = FACTIONS[entry.factionId];
                     const palette = faction.palette;
                     const isWinner = entry.rank === 1;
+                    const participant = displayedState?.players[entry.seat];
+                    const displayName = participant?.name ?? faction.name;
+                    const isComputer = participant?.participantType === 'computer';
                     return (
                       <li
                         key={entry.seat}
@@ -197,8 +209,13 @@ export function GameOverModal() {
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
                             <span className="truncate text-sm font-bold text-white sm:text-[15px]">
-                              {faction.name}
+                              {displayName}
                             </span>
+                            {isComputer ? (
+                              <span className="flex-none rounded border border-amber-200/25 bg-amber-200/10 px-1.5 py-0.5 text-[7px] font-black uppercase tracking-[0.1em] text-amber-100/85">
+                                COM
+                              </span>
+                            ) : null}
                             {isWinner ? (
                               <span className="flex-none rounded-full border border-amber-200/35 bg-amber-200/10 px-2 py-0.5 text-[8px] font-black uppercase tracking-[0.14em] text-amber-100/90">
                                 Winner
@@ -206,7 +223,7 @@ export function GameOverModal() {
                             ) : null}
                           </div>
                           <div className="hidden truncate text-[10px] text-slate-400/75 sm:block">
-                            {faction.heroSubtitle}
+                            {faction.name} · {faction.heroSubtitle}
                           </div>
                         </div>
                         <div className="flex flex-none items-center gap-3 sm:gap-5">

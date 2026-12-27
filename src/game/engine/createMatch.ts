@@ -1,5 +1,11 @@
 import { FACTION_ORDER, type FactionId } from '../../config/factions';
 import { TOKENS_PER_PLAYER, type Seat } from '../board/geometry';
+import {
+  getComputerName,
+  getDefaultHumanName,
+  sanitizeNameInput,
+  type ParticipantSlot,
+} from '../setup/participants';
 import { computeRankings } from './moves';
 import type { GameState, PlayerState, TokenState } from './types';
 
@@ -9,9 +15,16 @@ export const SEATS_FOR_PLAYER_COUNT: Record<2 | 3 | 4, Seat[]> = {
   4: [0, 1, 2, 3],
 };
 
-export function createMatch(factions: FactionId[], matchId?: string): GameState {
+export function createMatch(
+  factions: FactionId[],
+  matchId?: string,
+  participants?: readonly ParticipantSlot[],
+): GameState {
   if (factions.length < 2 || factions.length > 4) {
     throw new Error('A match requires 2 to 4 players');
+  }
+  if (participants && participants.length !== factions.length) {
+    throw new Error('Participant metadata must match the number of players');
   }
   const unique = new Set(factions);
   if (unique.size !== factions.length) {
@@ -31,8 +44,22 @@ export function createMatch(factions: FactionId[], matchId?: string): GameState 
     3: null,
   };
 
+  let humanCount = 0;
+  let computerCount = 0;
   seats.forEach((seat, index) => {
     const factionId = factions[index]!;
+    const participant = participants?.[index];
+    const participantType = participant?.participantType ?? 'human';
+    let fallbackName: string;
+    if (participantType === 'computer') {
+      fallbackName = getComputerName(computerCount);
+      computerCount += 1;
+    } else {
+      fallbackName = getDefaultHumanName(humanCount);
+      humanCount += 1;
+    }
+    const rawName = participant?.name?.trim() ?? '';
+    const name = rawName ? sanitizeNameInput(rawName) : fallbackName;
     const tokens: TokenState[] = [];
     for (let i = 0; i < TOKENS_PER_PLAYER; i += 1) {
       const tokenIndex = i as 0 | 1 | 2 | 3;
@@ -46,6 +73,8 @@ export function createMatch(factions: FactionId[], matchId?: string): GameState 
     players[seat] = {
       seat,
       factionId,
+      name,
+      participantType,
       tokens,
       gauge: 0,
       stats: { captures: 0, finished: 0 },

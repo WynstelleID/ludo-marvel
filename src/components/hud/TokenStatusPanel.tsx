@@ -61,6 +61,7 @@ export function TokenStatusPanel({ variant = 'full' }: TokenStatusPanelProps) {
   if (!player) return null;
   const faction = FACTIONS[player.factionId];
   const palette = faction.palette;
+  const tokenOwnerLabel = `${player.name}${player.participantType === 'computer' ? ' (COM)' : ''} · ${faction.name}`;
   const validMoves =
     displayedState.phase === 'move' && displayedState.dice !== null && !locked
       ? computeValidMoves(displayedState, seat, displayedState.dice)
@@ -72,7 +73,7 @@ export function TokenStatusPanel({ variant = 'full' }: TokenStatusPanelProps) {
 
   if (variant === 'compact') {
     return (
-      <div className="grid grid-cols-4 gap-1.5" aria-label={`${faction.name} tokens`}>
+      <div className="grid grid-cols-4 gap-1.5" aria-label={`${player.name} tokens`}>
         {player.tokens.map((token) => {
           const status = getTokenStatus(displayedState, token);
           const selected = selectedTokenId === token.id;
@@ -149,14 +150,14 @@ export function TokenStatusPanel({ variant = 'full' }: TokenStatusPanelProps) {
   return (
     <div className="w-full">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate text-[10px] font-black uppercase tracking-[0.22em] text-sky-200/65">
-          {faction.name} tokens
+        <span className="min-w-0 truncate text-[10px] font-black uppercase tracking-[0.2em] text-sky-200/65">
+          {tokenOwnerLabel} tokens
         </span>
-        <span className="flex-none text-[9px] font-semibold uppercase tracking-[0.08em] text-slate-400/65">
+        <span className="hidden flex-none text-[9px] font-semibold uppercase tracking-[0.08em] text-slate-400/65 sm:inline">
           {selectedTokenId ? 'Pick tile' : 'Tap to select'}
         </span>
       </div>
-      <div className="grid gap-1.5" aria-label={`${faction.name} tokens`}>
+      <div className="grid gap-1.5" aria-label={`${player.name} tokens`}>
         {player.tokens.map((token) => {
           const status = getTokenStatus(displayedState, token);
           const selected = selectedTokenId === token.id;

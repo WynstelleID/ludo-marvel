@@ -30,7 +30,9 @@ function availabilityLabel(
   locked: boolean,
   targeting: boolean,
   cutscene: boolean,
+  computerTurn: boolean,
 ): string {
+  if (computerTurn) return 'COM turn';
   if (cutscene) return 'Cutscene…';
   if (locked) return 'Resolving…';
   if (targeting) return 'Choosing targets…';
@@ -53,7 +55,9 @@ function compactAvailabilityLabel(
   availability: SkillAvailability,
   locked: boolean,
   targeting: boolean,
+  computerTurn: boolean,
 ): string {
+  if (computerTurn) return 'COM';
   if (locked) return '…';
   if (targeting) return 'Pick';
   if (availability.available) return 'Ready';
@@ -99,6 +103,7 @@ function ActionButton({
   locked,
   cutscene,
   targeting,
+  computerTurn,
   onUse,
 }: {
   skillType: ActiveSkillType;
@@ -109,12 +114,19 @@ function ActionButton({
   locked: boolean;
   cutscene: boolean;
   targeting: boolean;
+  computerTurn: boolean;
   onUse: (skillType: ActiveSkillType) => void;
 }) {
-  const ready = availability.available && !locked && !cutscene;
+  const ready = availability.available && !locked && !cutscene && !computerTurn;
   const ultimateFull = skillType === 'ultimate' && availability.gauge >= availability.cost;
   const dim = !ready && !ultimateFull;
-  const label = availabilityLabel(availability, locked, targeting, cutscene);
+  const label = availabilityLabel(
+    availability,
+    locked,
+    targeting,
+    cutscene,
+    computerTurn,
+  );
   const isUltimate = skillType === 'ultimate';
   return (
     <div className="flex min-w-0 flex-col items-center text-center">
@@ -143,8 +155,8 @@ function ActionButton({
               : 'inset 0 1px 0 rgba(255,255,255,0.08)',
         }}
         aria-label={`${definition.name}. ${label}. Costs ${definition.gaugeCost} Gauge ${definition.gaugeCost === 1 ? 'bar' : 'bars'}.`}
-        aria-disabled={!availability.available || locked || cutscene}
-        disabled={!availability.available || locked || cutscene}
+        aria-disabled={!availability.available || locked || cutscene || computerTurn}
+        disabled={!availability.available || locked || cutscene || computerTurn}
         title={`${definition.name} — ${definition.description}`}
         onClick={() => {
           void audioManager.unlock();
@@ -204,8 +216,9 @@ export function SkillButton({ variant = 'full' }: SkillButtonProps) {
   const targeting = displayedState.phase === 'skillTarget';
   const pendingSkill = displayedState.pendingSkill;
   const effects = getPlayerEffectStatuses(displayedState, seat);
+  const isComputerTurn = player.participantType === 'computer';
   const ultimateFull = player.gauge >= 3;
-  const busy = locked || Boolean(cutscene);
+  const busy = locked || Boolean(cutscene) || isComputerTurn;
   const activatingStep = activeStep?.step.kind === 'skill' || activeStep?.step.kind === 'ultimateCast';
   const activeTargeting =
     targeting && pendingSkill?.skillType === 'active';
@@ -268,6 +281,7 @@ export function SkillButton({ variant = 'full' }: SkillButtonProps) {
               item.availability,
               locked || Boolean(cutscene),
               item.isTargeting,
+              isComputerTurn,
             );
             return (
               <div key={item.skillType} className="flex flex-col items-center gap-0.5">
@@ -289,7 +303,7 @@ export function SkillButton({ variant = 'full' }: SkillButtonProps) {
                       ? `0 0 18px -4px ${palette.glow}`
                       : undefined,
                   }}
-                  aria-label={`${item.definition.name}. ${availabilityLabel(item.availability, locked, item.isTargeting, Boolean(cutscene))}. Costs ${item.definition.gaugeCost} Gauge ${item.definition.gaugeCost === 1 ? 'bar' : 'bars'}.`}
+                  aria-label={`${item.definition.name}. ${availabilityLabel(item.availability, locked, item.isTargeting, Boolean(cutscene), isComputerTurn)}. Costs ${item.definition.gaugeCost} Gauge ${item.definition.gaugeCost === 1 ? 'bar' : 'bars'}.`}
                   aria-disabled={!item.availability.available || busy}
                   disabled={!item.availability.available || busy}
                   title={`${item.definition.name} — ${item.definition.description}`}
@@ -368,6 +382,7 @@ export function SkillButton({ variant = 'full' }: SkillButtonProps) {
           locked={locked}
           cutscene={Boolean(cutscene)}
           targeting={activeTargeting}
+          computerTurn={isComputerTurn}
           onUse={handleUse}
         />
         <ActionButton
@@ -379,6 +394,7 @@ export function SkillButton({ variant = 'full' }: SkillButtonProps) {
           locked={locked}
           cutscene={Boolean(cutscene)}
           targeting={ultimateTargeting}
+          computerTurn={isComputerTurn}
           onUse={handleUse}
         />
       </div>

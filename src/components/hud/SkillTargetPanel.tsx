@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { audioManager } from '../../audio/AudioManager';
 import { FACTIONS } from '../../config/factions';
+import { getActiveSeat } from '../../game/engine/moves';
 import {
   getPendingSkillDefinition,
   getSkillTargetOptions,
@@ -18,8 +19,17 @@ export function SkillTargetPanel() {
   const panelRef = useRef<HTMLDivElement>(null);
 
   const pending = displayedState?.pendingSkill ?? null;
+  const activePlayer =
+    displayedState && displayedState.phase !== 'gameOver'
+      ? displayedState.players[getActiveSeat(displayedState)]
+      : null;
+  const activeComputer = activePlayer?.participantType === 'computer';
   const open = Boolean(
-    !locked && displayedState && displayedState.phase === 'skillTarget' && pending,
+    !locked &&
+      displayedState &&
+      displayedState.phase === 'skillTarget' &&
+      pending &&
+      !activeComputer,
   );
 
   useEffect(() => {

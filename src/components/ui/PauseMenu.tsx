@@ -14,7 +14,12 @@ export function PauseMenu() {
   const openSettings = useUiStore((state) => state.openSettings);
   const clearMatch = useGameStore((state) => state.clearMatch);
   const activeFactions = useGameStore((state) => state.activeFactions);
+  const activeRoster = useGameStore((state) => state.activeRoster);
   const reducedMotion = useReducedMotion();
+  const computerCount = activeRoster.filter(
+    (participant) => participant.participantType === 'computer',
+  ).length;
+  const humanCount = activeRoster.length - computerCount;
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -83,8 +88,8 @@ export function PauseMenu() {
                     Match paused
                   </h2>
                   <p className="text-[11px] text-slate-400/80">
-                    {activeFactions.length} players ·{' '}
-                    {activeFactions.length === 2 ? 'opposite corners' : 'clockwise arena'}
+                    {activeFactions.length} players · {humanCount} human
+                    {humanCount === 1 ? '' : 's'} · {computerCount} COM
                   </p>
                 </div>
               </div>

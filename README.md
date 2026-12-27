@@ -4,6 +4,8 @@ A local-multiplayer 3D Ludo board game for 2–4 players on one device, built wi
 
 ## Features
 
+- **Game setup flow**: Main Menu Play opens a responsive setup screen with PvP (2, 3, or 4 humans) and PvC configurations (3 Players + 1 Computer, 2 Players + 2 Computers). Humans get editable names defaulting to Player 1/2/3 (max 8 characters; empty names fall back to defaults); computers are fixed as COM 1 / COM 2 with no inputs. The Play button validates setup, locks the setup screen, generates a fair unique random hero assignment in game logic (`src/game/setup/participants.ts`), then plays a sequential reveal animation before entering the existing game screen.
+- **Computer opponents & AI**: `src/ai/computerPolicy.ts` + `useComputerTurn` reuse the same engine actions/store as humans. COM players automatically choose Ultimate/Active skills with target selection, roll, and pick the best legal move (finish > capture > deploy/progress/safe). Human inputs (dice, tokens, skills, target panel, token chooser) are disabled and store-blocked during COM turns. Play Again preserves the assigned heroes, names, and human/COM roles.
 - **Traditional Ludo rules**: four tokens per player, roll a 6 to leave base, exact roll to finish, safe tiles, captures, stacking, extra turns on 6, automatic turn passing when no move exists, and rankings on victory. When multiple movable tokens share one tile, clicking the stack opens a token chooser so the player picks which token moves.
 - **Four superhero factions**: Doom (green), Scarlet Witch (red), Thor (blue), and The Sentry (gold), each with a distinct 3D hero piece, board territory, sigil, materials, SFX, and visual effect preset.
 - **2, 3, and 4 players**: selected factions are assigned to board corners automatically. Two-player matches use opposite corners; three and four players fill corners clockwise.
@@ -39,7 +41,9 @@ src/
 │   ├── engine/                   # pure rules: createMatch, moves, reduce, RNG, selectors
 │   ├── skills/                   # 12 skill definitions + effect handler registry
 │   ├── status/                   # centralized status effect definitions
+│   ├── setup/                    # PvP/PvC configs, name rules, random hero assignment
 │   ├── presentation/             # engine events → timed visual steps
+├── ai/                           # computer roll/skill/target/move policy
 ├── stores/                       # Zustand: game/presentation, UI flow, persisted settings
 ├── three/
 │   ├── board/                    # board geometry, bases, lanes, center, sigils
@@ -51,8 +55,8 @@ src/
 │   ├── camera/                   # responsive orbit camera + cinematic handoff/restore
 │   └── GameCanvas.tsx
 ├── audio/                        # AudioManager, synthesized SFX, procedural music
-├── components/                   # menus, HUD, settings, pause, results, shared UI
-├── hooks/                        # PWA install, media queries, audio/visibility lifecycle
+├── components/                   # menus, setup/assignment screens, HUD, settings, pause, results, shared UI
+├── hooks/                        # PWA install, media queries, lifecycle, computer turn controller
 └── config/                       # faction palettes, quality profiles, timings
 ```
 
@@ -75,6 +79,13 @@ The rules engine is pure TypeScript and imports neither React nor Three.js. Acti
   - **Thor Ultimate** disabled statuses are applied silently (one cutscene impact); the selected tokens cannot move on the owner's next eligible turn, then the statuses expire.
 - Active/ultimate effects use status events + timeline steps for notifications and 3D FX. Ultimate cutscenes activate on `SKILL_ACTIVATED (ultimate)`, keep `cutscene` state through effect/Gauge steps, restore on `SKILL_ULTIMATE_ENDED`, and clear on timeline finish; `CameraRig` disables orbit controls and animates to/from per-faction cinematic cameras.
 
+### Setup flow, metadata, and AI
+
+- Main Menu → `setup` screen → `assignment` screen → `game`. `src/game/setup/participants.ts` is pure: it defines the five supported configurations, name sanitization/defaults (`sanitizeNameInput`, `normalizeHumanName`, `getComputerName`), and `assignSuperheroes` using unbiased `cryptoRng` + Fisher-Yates so every participant gets a unique hero from Doom, Scarlet Witch, Thor, and The Sentry.
+- Assignment is generated once by the Play handler in setup and stored in `uiStore.assignment`; the animation only cycles portraits and reveals the precomputed result in participant order (human names first, then COM 1/COM 2), then calls `gameStore.initMatch(factions, participants)` and clears assignment on transition to `game`.
+- `createMatch(factions, matchId?, participants?)` stores `name` and `participantType` (`human` | `computer`) on each `PlayerState`; HUD player strips, turn banner, token panel, assignment reveal, and game-over standings use these names and show COM badges. `gameStore.initMatch` snapshots `activeRoster` so Play Again replays the same names/roles/factions.
+- `useComputerTurn` runs in `GameShell`. On a computer turn it schedules timed actions: `decideComputerRollAction` prefers Ultimate at 3 Gauge, then Active at ≥1 Gauge (at most one skill per turn), otherwise rolls; `chooseComputerSkillTargets` picks valid targets (highest-progress tokens or next opponent player); `chooseComputerMove` scores legal moves (finish > captures > deploy/progress/safe tiles). All store actions accept an `automated` flag; human calls during COM turns are ignored and UI controls/target panels are disabled. Computer passives run in the engine exactly like human passives.
+
 ### Seat mapping
 
 Selected factions map to active seats in selection order:
@@ -91,7 +102,7 @@ Board territories, lane tiles, sigils, and finish triangles derive their colors 
 
 ### Testing
 
-Unit tests cover match setup, base deployment, validation, safe/unsafe captures, multi-captures, exact finishing, turn order, extra turns, Gauge awards/caps/costs, all 12 skills (Doom D8 + Doombots + skip-turn Ultimate; Scarlet Mind Hex pass/stomp/dedupe + Luck Hex + Twisting Hex; Sentry Strength of Suns + Solar Blast hidden roll + Shadow of the Void; Thor Might of Asgardian + Flight of Mjolnir + D4 Ultimate disable/duration/cancel-cache), status combinations and isolation, and timeline expansion for dice/cutscenes/passive defense/Gauge/status steps (39 tests total).
+Unit tests cover match setup, participant name/type metadata, PvP/PvC configurations and assignment uniqueness/validation, computer roll/skill/target/move policy, base deployment, validation, safe/unsafe captures, multi-captures, exact finishing, turn order, extra turns, Gauge awards/caps/costs, all 12 skills (Doom D8 + Doombots + skip-turn Ultimate; Scarlet Mind Hex pass/stomp/dedupe + Luck Hex + Twisting Hex; Sentry Strength of Suns + Solar Blast hidden roll + Shadow of the Void; Thor Might of Asgardian + Flight of Mjolnir + D4 Ultimate disable/duration/cancel-cache), status combinations and isolation, and timeline expansion for dice/cutscenes/passive defense/Gauge/status steps (55 tests total).
 
 ## Asset note
 

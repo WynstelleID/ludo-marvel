@@ -128,3 +128,14 @@ export const FACTION_LIST: FactionConfig[] = FACTION_ORDER.map((id) => FACTIONS[
 export function getFaction(id: FactionId): FactionConfig {
   return FACTIONS[id];
 }
+
+export const HERO_DISPLAY_NAMES: Record<FactionId, string> = {
+  doom: 'Doctor Doom',
+  scarlet: 'Scarlet Witch',
+  thor: 'Thor',
+  sentry: 'The Sentry',
+};
+
+export function getHeroDisplayName(id: FactionId): string {
+  return HERO_DISPLAY_NAMES[id];
+}
