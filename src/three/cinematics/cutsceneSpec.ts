@@ -1,0 +1,48 @@
+import type { FactionId } from '../../config/factions';
+
+export interface CinematicCamera {
+  position: [number, number, number];
+  target: [number, number, number];
+  fov: number;
+}
+
+const BASE_CAMERAS: Record<FactionId, CinematicCamera> = {
+  doom: {
+    position: [8.6, 9.6, 11.8],
+    target: [0, 3.25, 0],
+    fov: 42,
+  },
+  scarlet: {
+    position: [-8.8, 9.2, 12.2],
+    target: [0, 3.1, 0],
+    fov: 43,
+  },
+  thor: {
+    position: [9.4, 11.2, 12.4],
+    target: [0, 3.35, 0],
+    fov: 44,
+  },
+  sentry: {
+    position: [0.4, 8.6, 15.6],
+    target: [0, 3.4, 0],
+    fov: 42,
+  },
+};
+
+export function getCutsceneCamera(
+  factionId: FactionId,
+  bucket: 'desktop' | 'tablet' | 'phone',
+): CinematicCamera {
+  const base = BASE_CAMERAS[factionId];
+  if (bucket === 'desktop') return base;
+  const scale = bucket === 'tablet' ? 1.16 : 1.38;
+  return {
+    position: [
+      base.position[0] * scale,
+      base.position[1] * scale,
+      base.position[2] * scale,
+    ],
+    target: base.target,
+    fov: bucket === 'tablet' ? base.fov + 4 : base.fov + 9,
+  };
+}

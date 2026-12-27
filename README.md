@@ -1,0 +1,98 @@
+# Ludo Marvel — 3D Superhero Ludo PWA
+
+A local-multiplayer 3D Ludo board game for 2–4 players on one device, built with React, TypeScript, Vite, Three.js / React Three Fiber, Tailwind CSS, Zustand, Framer Motion, Web Audio, and a Workbox-powered PWA shell.
+
+## Features
+
+- **Traditional Ludo rules**: four tokens per player, roll a 6 to leave base, exact roll to finish, safe tiles, captures, stacking, extra turns on 6, automatic turn passing when no move exists, and rankings on victory. When multiple movable tokens share one tile, clicking the stack opens a token chooser so the player picks which token moves.
+- **Four superhero factions**: Doom (green), Scarlet Witch (red), Thor (blue), and The Sentry (gold), each with a distinct 3D hero piece, board territory, sigil, materials, SFX, and visual effect preset.
+- **2, 3, and 4 players**: selected factions are assigned to board corners automatically. Two-player matches use opposite corners; three and four players fill corners clockwise.
+- **Cinematic 3D presentation**: procedurally built board, home lanes, safe stars, center finish area, sky dome, arena platform, lighting, shadows, tokens, and a 3D die whose settled face matches the engine-generated result; D8 rolls of 7–8 use a glowing numeric die overlay and hidden rolls show a golden `?` without revealing the result.
+- **Gauge system**: every player has 3 Gauge bars in the engine state (`PlayerState.gauge`). A token stomped back to base awards its owner 1 Gauge (capped at 3); Active skills cost 1 bar and Ultimates cost 3. The HUD shows three faction-colored bars per player with fill/consumption transitions, Gauge gain/spend notifications in the timeline, disabled skill buttons at insufficient Gauge, and an Ultimate highlight at full 3 bars.
+- **Twelve faction skills**: every hero has one Passive (free, automatic), one Active (1 Gauge, target mode + confirm/cancel), and one Ultimate (3 Gauge, target mode + cinematic cutscene). All effects live in the pure engine via `pendingSkill`/`confirmSkill` and centralized status effects; cancelling target mode never spends Gauge.
+- **Status effect system**: `skipNextTurn`, `d4NextRoll`, `hiddenDiceResult`, `luckHex`, `twistingHex`, `disabledOneTurn`, `mjolnirFlight`, and `sharedTileProtection` are stored as unique `ActiveStatusEffect` entries with target player/token/pair, source, duration semantics, and consumption/expiry in the reducer. HUD token rows, player strips, skill panel, and 3D halo rings surface active effects.
+- **Ultimate cutscene system**: each Ultimate moves the camera to a faction-specific cinematic angle, renders a giant hero sequence with faction VFX (Doom command wave, Scarlet twisting curse, Thor storm + Mjolnir + lightning strikes, Sentry → The Void transformation with dark cosmic attack and restoration), displays the Ultimate title overlay, blocks gameplay interactions while locked, applies the effect through engine events, then restores the board camera and resumes the match.
+- **Faction capture / finish / victory effects**: timed through a presentation timeline that keeps visual motion separate from authoritative game state; Sentry/Thor stomp-defense passives use a D6 duel step with shield FX and push-back/shared-tile handling.
+- **Audio**: procedural background music and faction-specific synthesized sound effects via Web Audio, with independent music/SFX mute and volume controls. Audio unlocks on the first user gesture.
+- **PWA**: custom PNG icons, manifest, service worker precache, offline launch/play, install prompt, standalone mode, theme and loading splash.
+- **Quality scaling**: Auto/High/Low profiles adjust DPR, shadows, particle density, and ambient particles; reduced-motion preference further lowers motion/particles; timeline and audio pause when the tab is hidden.
+
+## Commands
+
+```bash
+npm install
+npm run dev          # local development
+npm run build        # typecheck + production build
+npm run preview      # preview the production PWA
+npm run typecheck
+npm run lint
+npm run test         # engine + timeline unit tests
+npm run icons        # regenerate PWA icons into public/icons
+```
+
+## Architecture
+
+```text
+src/
+├── game/
+│   ├── board/geometry.ts         # 15×15 board, 52-cell ring, starts, lanes, safe set
+│   ├── engine/                   # pure rules: createMatch, moves, reduce, RNG, selectors
+│   ├── skills/                   # 12 skill definitions + effect handler registry
+│   ├── status/                   # centralized status effect definitions
+│   ├── presentation/             # engine events → timed visual steps
+├── stores/                       # Zustand: game/presentation, UI flow, persisted settings
+├── three/
+│   ├── board/                    # board geometry, bases, lanes, center, sigils
+│   ├── tokens/                   # procedural hero figures, rings, destination beacons
+│   ├── dice/                     # 3D die and tray
+│   ├── effects/                  # faction bursts, shield/status FX, Doombot/Mjolnir projectiles
+│   ├── cinematics/               # Ultimate camera specs + giant hero/Void transformation cutscenes
+│   ├── environment/              # lights, sky, arena, ambient particles
+│   ├── camera/                   # responsive orbit camera + cinematic handoff/restore
+│   └── GameCanvas.tsx
+├── audio/                        # AudioManager, synthesized SFX, procedural music
+├── components/                   # menus, HUD, settings, pause, results, shared UI
+├── hooks/                        # PWA install, media queries, audio/visibility lifecycle
+└── config/                       # faction palettes, quality profiles, timings
+```
+
+### Engine / renderer boundary
+
+The rules engine is pure TypeScript and imports neither React nor Three.js. Actions (`ROLL`, `MOVE_TOKEN`, `BEGIN_SKILL`, `CONFIRM_SKILL`, `CANCEL_SKILL`) return serializable state and ordered events. Target selection is an engine phase (`skillTarget`): `BEGIN_SKILL` validates Gauge and target availability without spending it, the UI collects targets, and `CONFIRM_SKILL` validates targets, spends Gauge, applies the handler, and emits cutscene/effect/Gauge events. The store locks interaction while a presentation timeline plays those events, animates tokens/dice/effects, and swaps to the final engine state atomically. Dice randomness is generated by the engine first; the 3D die and HUD are oriented afterwards to match.
+
+### Gauge and skills
+
+- Gauge starts at 0 for each player, caps at 3, and is stored in `PlayerState.gauge`.
+- Successful stomps award the **victim's owner** 1 Gauge per stomped token (prevented stomps award none). Shadow of the Void gives the affected enemy the normal +1 stomp Gauge and gives The Sentry no Gauge from the Ultimate.
+- Active = 1 Gauge, Ultimate = 3 Gauge, Passive = 0. Cancelling target mode or failing target validation never spends Gauge.
+- `src/game/skills/config.ts` defines all 12 skills (id, name, description, type, cost, phases, target type, min/max targets, effect duration, status effects, effectId, animationId, audioHandler). `src/game/skills/effects.ts` registers engine handlers for the eight Active/Ultimate effects.
+- `src/game/engine/skillTargets.ts` validates target candidates: Doombots requires enemy tokens with room to step back 1 (not base/finished); Luck Hex/Twisting Hex/Sentry Void require enemy tokens outside base (Twisting Hex also needs room to move backward); Flight of Mjolnir targets own tokens outside base; Doom Ultimate/Solar Blast target enemy players; Thor Ultimate rolls D4 in `BEGIN_SKILL` (cached per turn so cancelling/reopening cannot reroll) and allows up to `min(D4, eligible enemy tokens)` targets.
+- `src/game/engine/statuses.ts` stores all status effects in `GameState.statusEffects` with unique IDs. Consumptions: D4 Next Roll and Hidden Dice Result are consumed at the next roll; Luck Hex and Flight of Mjolnir apply during the roll (extra D6 min for Luck Hex; D3 bonus for Flight) and are consumed when that token moves; Twisting Hex reverses that token's next movement; Disabled for One Turn blocks that token and expires at the end of its owner's next eligible (non-skipped, non-extra) turn; Skip Next Turn is consumed when that player's turn is skipped; Temporary Shared Tile Protection expires when either protected token moves.
+- Passive rules and interactions:
+  - **Doom · THERE IS ONLY DOOM!** rolls D8 instead of D6 at roll start when exactly one Doom token is on the board (outside base and not finished). D8 6 still deploys/grants an extra turn; 7–8 move normally with no exact-finish clamp.
+  - **Scarlet Witch · MIND HEX**: passing over or successfully stomping a Scarlet token curses the moving enemy player with D4-next-roll once per move, even if both happen in the same move. D4 curse overrides Doom's D8 for that roll; Hidden Dice Result can coexist and both consume on the same roll.
+  - **Sentry · STRENGTH OF SUNS** and **Thor · MIGHT OF ASGARDIAN**: when an enemy lands on an unsafe tile containing a Sentry/Thor token, defender and attacker roll D6 (defender first). A strictly higher defender roll prevents that stomp: Sentry pushes the attacker back 1 square and stops further captures; Thor leaves both tokens sharing the tile with a temporary shared-tile protection status. Ties or lower defender rolls proceed as normal stomps and award Gauge. No Gauge is awarded for prevented stomps.
+  - **Thor Ultimate** disabled statuses are applied silently (one cutscene impact); the selected tokens cannot move on the owner's next eligible turn, then the statuses expire.
+- Active/ultimate effects use status events + timeline steps for notifications and 3D FX. Ultimate cutscenes activate on `SKILL_ACTIVATED (ultimate)`, keep `cutscene` state through effect/Gauge steps, restore on `SKILL_ULTIMATE_ENDED`, and clear on timeline finish; `CameraRig` disables orbit controls and animates to/from per-faction cinematic cameras.
+
+### Seat mapping
+
+Selected factions map to active seats in selection order:
+
+- 2 players → seats `[0, 2]` (opposite corners).
+- 3 players → seats `[0, 1, 2]`.
+- 4 players → seats `[0, 1, 2, 3]`.
+
+Board territories, lane tiles, sigils, and finish triangles derive their colors from the faction assigned to that seat.
+
+### PWA / offline
+
+`vite-plugin-pwa` generates a Workbox service worker that precaches the built JS/CSS/HTML, manifest, favicon, and generated icons. No game state is cached or persisted; only audio and quality settings are stored in `localStorage`. After one successful load, the app launches and plays offline on localhost/HTTPS.
+
+### Testing
+
+Unit tests cover match setup, base deployment, validation, safe/unsafe captures, multi-captures, exact finishing, turn order, extra turns, Gauge awards/caps/costs, all 12 skills (Doom D8 + Doombots + skip-turn Ultimate; Scarlet Mind Hex pass/stomp/dedupe + Luck Hex + Twisting Hex; Sentry Strength of Suns + Solar Blast hidden roll + Shadow of the Void; Thor Might of Asgardian + Flight of Mjolnir + D4 Ultimate disable/duration/cancel-cache), status combinations and isolation, and timeline expansion for dice/cutscenes/passive defense/Gauge/status steps (39 tests total).
+
+## Asset note
+
+All 3D models, materials, textures, sigils, icons, music, and sound effects are generated procedurally in-repo; no external model/audio/font/CDN assets are required. If GLB hero models or recorded audio are supplied later, they can replace the token-model and audio modules without changing rules or state flow.

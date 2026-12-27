@@ -1,0 +1,157 @@
+import { FINISH_PROGRESS } from '../board/geometry';
+import type { SkillDefinition } from '../skills/types';
+import type { GameState, PendingSkill, Seat, TokenState } from './types';
+
+function isEnemySeat(ownerSeat: Seat, seat: Seat): boolean {
+  return ownerSeat !== seat;
+}
+
+function tokenAllowedForSkill(
+  token: TokenState,
+  ownerSeat: Seat,
+  definition: SkillDefinition,
+): boolean {
+  const enemy = isEnemySeat(ownerSeat, token.seat);
+  if (definition.targetType === 'ownToken') {
+    if (token.seat !== ownerSeat) return false;
+    return token.progress >= 0 && token.progress < FINISH_PROGRESS;
+  }
+
+  if (!enemy) return false;
+
+  switch (definition.id) {
+    case 'doom-doombots':
+      return token.progress >= 1 && token.progress < FINISH_PROGRESS;
+    case 'scarlet-luck-hex':
+      return token.progress >= 0 && token.progress < FINISH_PROGRESS;
+    case 'scarlet-twisting-hex':
+      return token.progress >= 1 && token.progress < FINISH_PROGRESS;
+    case 'sentry-shadow-of-the-void':
+      return token.progress >= 0 && token.progress < FINISH_PROGRESS;
+    case 'thor-thou-shalt-not-pass':
+      return token.progress < FINISH_PROGRESS;
+    default:
+      return token.progress >= 0 && token.progress < FINISH_PROGRESS;
+  }
+}
+
+export function getSkillTokenCandidates(
+  state: GameState,
+  ownerSeat: Seat,
+  definition: SkillDefinition,
+): TokenState[] {
+  if (
+    definition.targetType !== 'enemyToken' &&
+    definition.targetType !== 'ownToken' &&
+    definition.targetType !== 'upToEnemyTokens'
+  ) {
+    return [];
+  }
+  const candidates: TokenState[] = [];
+  for (const seat of state.order) {
+    if (definition.targetType === 'ownToken' && seat !== ownerSeat) continue;
+    if (definition.targetType !== 'ownToken' && seat === ownerSeat) continue;
+    const player = state.players[seat];
+    if (!player) continue;
+    for (const token of player.tokens) {
+      if (tokenAllowedForSkill(token, ownerSeat, definition)) {
+        candidates.push(token);
+      }
+    }
+  }
+  return candidates;
+}
+
+export function getSkillSeatCandidates(
+  state: GameState,
+  ownerSeat: Seat,
+  definition: SkillDefinition,
+): Seat[] {
+  if (definition.targetType !== 'enemyPlayer') return [];
+  return state.order.filter((seat) => {
+    if (seat === ownerSeat) return false;
+    return Boolean(state.players[seat]);
+  });
+}
+
+export interface SkillTargetCandidates {
+  tokens: TokenState[];
+  seats: Seat[];
+}
+
+export function getSkillTargetCandidates(
+  state: GameState,
+  ownerSeat: Seat,
+  definition: SkillDefinition,
+): SkillTargetCandidates {
+  return {
+    tokens: getSkillTokenCandidates(state, ownerSeat, definition),
+    seats: getSkillSeatCandidates(state, ownerSeat, definition),
+  };
+}
+
+export interface ValidatedSkillTargets {
+  valid: boolean;
+  message?: string;
+  targetTokens: TokenState[];
+  targetSeats: Seat[];
+}
+
+export function validateSkillTargets(
+  state: GameState,
+  pending: PendingSkill,
+  definition: SkillDefinition,
+  targetTokenIds: string[] | undefined,
+  targetSeats: Seat[] | undefined,
+): ValidatedSkillTargets {
+  const tokenIds = targetTokenIds ?? [];
+  const seats = targetSeats ?? [];
+  const invalid = (message: string): ValidatedSkillTargets => ({
+    valid: false,
+    message,
+    targetTokens: [],
+    targetSeats: [],
+  });
+
+  if (new Set(tokenIds).size !== tokenIds.length) {
+    return invalid('Each selected target must be a different token.');
+  }
+  if (new Set(seats).size !== seats.length) {
+    return invalid('Each selected target must be a different player.');
+  }
+
+  const candidates = getSkillTargetCandidates(state, pending.seat, definition);
+  const maxTargets = pending.maxTargets;
+  const minTargets = pending.minTargets;
+
+  if (definition.targetType === 'enemyPlayer') {
+    if (tokenIds.length > 0) return invalid('This skill targets a player, not a token.');
+    if (seats.length < minTargets || seats.length > maxTargets) {
+      return invalid(
+        `This skill requires ${minTargets === maxTargets ? minTargets : `between ${minTargets} and ${maxTargets}`} enemy player target${maxTargets === 1 ? '' : 's'}.`,
+      );
+    }
+    const allowedSeats = new Set(candidates.seats);
+    if (seats.some((seat) => !allowedSeats.has(seat))) {
+      return invalid('That player is not a valid target for this skill.');
+    }
+    return { valid: true, targetTokens: [], targetSeats: [...seats] };
+  }
+
+  if (seats.length > 0) return invalid('This skill targets tokens, not a player.');
+  if (tokenIds.length < minTargets || tokenIds.length > maxTargets) {
+    return invalid(
+      `Select ${minTargets === maxTargets ? minTargets : `between ${minTargets} and ${maxTargets}`} valid token target${maxTargets === 1 ? '' : 's'}.`,
+    );
+  }
+  const allowedTokens = new Map(candidates.tokens.map((token) => [token.id, token]));
+  const targetTokens: TokenState[] = [];
+  for (const tokenId of tokenIds) {
+    const token = allowedTokens.get(tokenId);
+    if (!token) {
+      return invalid('That token is not a valid target for this skill.');
+    }
+    targetTokens.push(token);
+  }
+  return { valid: true, targetTokens, targetSeats: [] };
+}
