@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion';
+import { useAutoPlay } from '../../hooks/useAutoPlay';
 import { useComputerTurn } from '../../hooks/useComputerTurn';
 import { useReducedMotion } from '../../hooks/useMediaQuery';
 import { GameOverModal } from './GameOverModal';
@@ -8,6 +9,7 @@ import { PauseMenu } from '../ui/PauseMenu';
 export function GameShell() {
   const reducedMotion = useReducedMotion();
   useComputerTurn();
+  useAutoPlay();
 
   return (
     <motion.main

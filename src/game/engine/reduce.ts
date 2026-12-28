@@ -17,6 +17,7 @@ import {
   movementDiceForToken,
 } from './moves';
 import { DIE_SIDES, rollDie } from './rng';
+import { isDoomPassiveActive } from './selectors';
 import {
   getSkillSeatCandidates,
   getSkillTokenCandidates,
@@ -45,7 +46,6 @@ import type {
   GameActionConfirmSkill,
   GameEvent,
   GameState,
-  PlayerState,
   RollModification,
   Rng,
   Seat,
@@ -57,12 +57,6 @@ import { errorResult } from './types';
 
 function cloneState(state: GameState): GameState {
   return structuredClone(state);
-}
-
-function countTokensOutsideBase(player: PlayerState): number {
-  return player.tokens.filter(
-    (token) => token.progress >= 0 && token.progress < FINISH_PROGRESS,
-  ).length;
 }
 
 function getPassedOpponents(
@@ -176,9 +170,9 @@ function handleRoll(state: GameState, rng: Rng): EngineResult {
   const draftPlayer = draft.players[seat]!;
   const events: GameEvent[] = [];
 
-  const doomSolo = activePlayer.factionId === 'doom' && countTokensOutsideBase(activePlayer) === 1;
   const mindHexCurse = hasPlayerStatus(draft, seat, 'd4NextRoll');
-  const doomPassiveFlag = !mindHexCurse && doomSolo;
+  // Evaluate the passive at the start of the roll phase using the shared rule.
+  const doomPassiveFlag = isDoomPassiveActive(draft, seat);
   const dieType: DieType = mindHexCurse ? 'd4' : 'd6';
 
   if (mindHexCurse) {

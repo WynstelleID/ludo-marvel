@@ -6,6 +6,7 @@ import {
   getSkillDefinition,
 } from '../../game/skills/config';
 import {
+  getPassiveActivation,
   getPlayerEffectStatuses,
   getSkillAvailability,
   type SkillAvailability,
@@ -209,6 +210,7 @@ export function SkillButton({ variant = 'full' }: SkillButtonProps) {
   const faction = FACTIONS[player.factionId];
   const palette = faction.palette;
   const passive = getPassiveDefinition(player.factionId);
+  const passiveActivation = getPassiveActivation(displayedState, seat);
   const activeDef = getSkillDefinition(player.factionId, 'active');
   const ultimateDef = getSkillDefinition(player.factionId, 'ultimate');
   const activeAvailability = getSkillAvailability(displayedState, seat, 'active');
@@ -251,26 +253,48 @@ export function SkillButton({ variant = 'full' }: SkillButtonProps) {
       },
     ];
     return (
-      <div className="flex w-[148px] flex-none flex-col gap-1">
-        <div className="grid grid-cols-3 gap-1">
+      <div className="flex w-[118px] flex-none flex-col gap-1">
+        <div className="grid grid-cols-3 gap-0.5">
           <div
             className="flex flex-col items-center gap-0.5"
-            title={`${passive.name} — ${passive.description}`}
-            aria-label={`Passive: ${passive.name}. ${passive.description}`}
+            title={`${passive.name} — ${passive.description} (${passiveActivation.label}: ${passiveActivation.detail})`}
+            aria-label={`Passive: ${passive.name}. ${passiveActivation.label}. ${passiveActivation.detail}`}
             role="img"
           >
             <span
-              className="grid h-11 w-11 place-items-center rounded-full border"
+              className={`relative grid h-9 w-9 place-items-center rounded-full border ${
+                passiveActivation.active ? 'skill-ready-pulse' : ''
+              }`}
               style={{
-                borderColor: `${palette.accent}55`,
-                background: `radial-gradient(circle at 35% 25%, ${palette.primary}44, ${palette.dark} 72%, rgba(4,7,14,0.96) 100%)`,
+                borderColor: passiveActivation.active
+                  ? palette.accent
+                  : `${palette.accent}33`,
+                background: `radial-gradient(circle at 35% 25%, ${palette.primary}${passiveActivation.active ? '55' : '22'}, ${palette.dark} 72%, rgba(4,7,14,0.96) 100%)`,
                 color: palette.accent,
+                opacity: passiveActivation.active ? 1 : 0.6,
+                boxShadow: passiveActivation.active
+                  ? `0 0 18px -5px ${palette.glow}`
+                  : undefined,
               }}
             >
-              <SparkleIcon className="h-5 w-5" />
+              <SparkleIcon className="h-4 w-4" />
+              <span
+                className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-slate-950"
+                style={{
+                  background: passiveActivation.active ? '#7ff0b2' : '#64748b',
+                  boxShadow: passiveActivation.active
+                    ? '0 0 8px #7ff0b2'
+                    : undefined,
+                }}
+              />
             </span>
-            <span className="text-[6px] font-black uppercase tracking-[0.08em] text-slate-300/80">
-              Passive
+            <span
+              className="text-[6px] font-black uppercase leading-none tracking-[0.04em]"
+              style={{
+                color: passiveActivation.active ? palette.accent : '#94a3b8',
+              }}
+            >
+              {passiveActivation.active ? 'ON' : 'OFF'}
             </span>
           </div>
           {items.map((item) => {
@@ -287,7 +311,7 @@ export function SkillButton({ variant = 'full' }: SkillButtonProps) {
               <div key={item.skillType} className="flex flex-col items-center gap-0.5">
                 <button
                   type="button"
-                  className={`focus-ring relative grid h-11 w-11 place-items-center rounded-full border transition ${
+                  className={`focus-ring relative grid h-9 w-9 place-items-center rounded-full border transition ${
                     available && full ? 'skill-ready-pulse' : ''
                   }`}
                   style={{
@@ -309,7 +333,7 @@ export function SkillButton({ variant = 'full' }: SkillButtonProps) {
                   title={`${item.definition.name} — ${item.definition.description}`}
                   onClick={() => handleUse(item.skillType)}
                 >
-                  <FactionSigil factionId={player.factionId} className="h-5 w-5" />
+                  <FactionSigil factionId={player.factionId} className="h-4 w-4" />
                   <span
                     className="absolute -right-1 -top-1 rounded border px-0.5 text-[6px] font-black"
                     style={{
@@ -356,19 +380,31 @@ export function SkillButton({ variant = 'full' }: SkillButtonProps) {
           borderColor: `${palette.accent}24`,
           background: 'rgba(3, 7, 15, 0.34)',
         }}
-        title={`${passive.name} — ${passive.description}`}
+        title={`${passive.name} — ${passive.description} (${passiveActivation.label}: ${passiveActivation.detail})`}
       >
         <div className="flex items-center gap-1.5">
-          <SparkleIcon className="h-3.5 w-3.5 flex-none text-amber-200/80" />
+          <SparkleIcon
+            className={`h-3.5 w-3.5 flex-none ${
+              passiveActivation.active ? 'text-emerald-300' : 'text-slate-400'
+            }`}
+          />
           <span className="truncate text-[10px] font-bold text-white/90">
             {passive.name}
           </span>
-          <span className="ml-auto flex-none rounded bg-sky-300/10 px-1 py-0.5 text-[7px] font-black uppercase tracking-[0.1em] text-sky-200/85">
-            Passive
+          <span
+            className="ml-auto flex-none rounded px-1 py-0.5 text-[7px] font-black uppercase tracking-[0.1em]"
+            style={{
+              background: passiveActivation.active
+                ? 'rgba(127, 240, 178, 0.14)'
+                : 'rgba(148, 163, 184, 0.12)',
+              color: passiveActivation.active ? '#7ff0b2' : '#94a3b8',
+            }}
+          >
+            {passiveActivation.label}
           </span>
         </div>
         <p className="mt-0.5 line-clamp-2 text-[9px] leading-snug text-slate-400/80">
-          {passive.description}
+          {passiveActivation.detail}
         </p>
       </div>
 

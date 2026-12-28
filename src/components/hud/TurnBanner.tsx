@@ -108,7 +108,7 @@ function getPhaseHint(
   return 'Roll the dice';
 }
 
-export function TurnBanner() {
+export function TurnBanner({ compact = false }: { compact?: boolean }) {
   const displayedState = useGameStore((state) => state.displayedState);
   const locked = useGameStore((state) => state.locked);
   const activeStep = useGameStore((state) => state.activeStep);
@@ -150,14 +150,20 @@ export function TurnBanner() {
       initial={reducedMotion ? { opacity: 0 } : { opacity: 0, x: -8 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.26 }}
-      className="glass-panel-soft flex min-w-0 items-center gap-2.5 rounded-2xl px-2.5 py-2 sm:gap-3 sm:rounded-[22px] sm:px-4 sm:py-3"
+      className={`glass-panel-soft flex min-w-0 items-center rounded-2xl ${
+        compact
+          ? 'gap-2 px-2 py-1.5'
+          : 'gap-2.5 px-2.5 py-2 sm:gap-3 sm:rounded-[22px] sm:px-4 sm:py-3'
+      }`}
       style={{
         borderColor: `${palette.accent}38`,
         boxShadow: `0 14px 38px rgba(0,0,0,0.38), 0 0 32px -18px ${palette.glow}, inset 0 1px 0 rgba(255,255,255,0.07)`,
       }}
     >
       <div
-        className="relative grid h-11 w-11 flex-none place-items-center rounded-xl border sm:h-14 sm:w-14 sm:rounded-2xl"
+        className={`relative grid flex-none place-items-center rounded-xl border ${
+          compact ? 'h-9 w-9' : 'h-11 w-11 sm:h-14 sm:w-14 sm:rounded-2xl'
+        }`}
         style={{
           borderColor: `${palette.accent}66`,
           background: `radial-gradient(circle at 32% 24%, ${palette.primary}55, ${palette.dark} 78%)`,
@@ -165,7 +171,10 @@ export function TurnBanner() {
           boxShadow: `0 0 26px -8px ${palette.glow}, inset 0 1px 0 rgba(255,255,255,0.16)`,
         }}
       >
-        <FactionSigil factionId={player.factionId} className="h-7 w-7 sm:h-9 sm:w-9" />
+        <FactionSigil
+          factionId={player.factionId}
+          className={compact ? 'h-5 w-5' : 'h-7 w-7 sm:h-9 sm:w-9'}
+        />
         <span
           className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border border-slate-950 shadow-[0_0_8px_currentColor]"
           style={{ background: palette.accent, color: palette.accent }}
@@ -173,11 +182,12 @@ export function TurnBanner() {
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          <span className="hidden text-[8px] font-black uppercase tracking-[0.22em] text-slate-400/80 sm:inline sm:text-[9px]">
-            Current turn · {faction.name}
-          </span>
-          <span className="text-[8px] font-black uppercase tracking-[0.2em] text-slate-400/80 sm:hidden">
-            {faction.name}
+          <span
+            className={`font-black uppercase tracking-[0.2em] text-slate-400/80 ${
+              compact ? 'text-[7px]' : 'text-[8px] sm:text-[9px]'
+            }`}
+          >
+            {compact ? `${faction.name} · turn` : `Current turn · ${faction.name}`}
           </span>
           <span
             className="inline-block h-1.5 w-1.5 rounded-full"
@@ -185,7 +195,11 @@ export function TurnBanner() {
           />
         </div>
         <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
-          <span className="truncate text-[15px] font-black leading-tight tracking-tight text-white sm:text-lg">
+          <span
+            className={`truncate font-black leading-tight tracking-tight text-white ${
+              compact ? 'text-[13px]' : 'text-[15px] sm:text-lg'
+            }`}
+          >
             {player.name}
           </span>
           {isComputer ? (
@@ -195,20 +209,19 @@ export function TurnBanner() {
           ) : null}
         </div>
         <div
-          className="mt-0.5 line-clamp-2 text-[10px] font-semibold leading-snug sm:text-[11px]"
+          className={`mt-0.5 font-semibold leading-snug ${
+            compact
+              ? 'truncate text-[9px]'
+              : 'line-clamp-2 text-[10px] sm:text-[11px]'
+          }`}
           style={{ color: palette.accent }}
         >
           {hint}
         </div>
       </div>
-      <div className="hidden min-w-0 flex-col items-end gap-1 pl-2 text-right xl:flex">
-        <span className="max-w-[150px] truncate text-[10px] font-semibold text-slate-300/70">
-          {faction.heroSubtitle}
-        </span>
-        <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[8px] font-bold uppercase tracking-[0.14em] text-slate-400">
-          {player.tokens.filter((token) => token.progress >= 56).length}/4 home
-        </span>
-      </div>
+      {!compact ? (
+        <div className="hidden min-w-0 flex-col items-end gap-1 pl-2 text-right xl:flex" />
+      ) : null}
     </motion.div>
   );
 }

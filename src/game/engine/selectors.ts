@@ -150,21 +150,99 @@ export interface RollDiePreview {
   mindHexCurse: boolean;
 }
 
+/** Counts a player's tokens that are on the board (outside base, not finished). */
+export function countTokensOnBoard(player: PlayerState): number {
+  return player.tokens.filter(
+    (token) => token.progress >= 0 && token.progress < FINISH_PROGRESS,
+  ).length;
+}
+
+/**
+ * Single source of truth for Doom's THERE IS ONLY DOOM! activation.
+ * Evaluated before the dice roll: active only when Doom is the rolling player,
+ * has exactly one token outside base, and is not cursed by Mind Hex (which
+ * forces the roll to D4 and replaces the D6 + D2 roll).
+ */
+export function isDoomPassiveActive(state: GameState, seat: Seat): boolean {
+  const player = state.players[seat];
+  if (!player || player.factionId !== 'doom') return false;
+  if (hasPlayerStatus(state, seat, 'd4NextRoll')) return false;
+  return countTokensOnBoard(player) === 1;
+}
+
 export function getNextRollDiePreview(state: GameState, seat: Seat): RollDiePreview {
   const player = state.players[seat];
   if (!player) return { dieType: 'd6', doomPassive: false, mindHexCurse: false };
   const mindHexCurse = hasPlayerStatus(state, seat, 'd4NextRoll');
-  const outsideCount = player.tokens.filter(
-    (token) => token.progress >= 0 && token.progress < FINISH_PROGRESS,
-  ).length;
-  const doomSolo = player.factionId === 'doom' && outsideCount === 1;
   if (mindHexCurse) {
     return { dieType: 'd4', doomPassive: false, mindHexCurse: true };
   }
-  if (doomSolo) {
+  if (isDoomPassiveActive(state, seat)) {
     return { dieType: 'd6', doomPassive: true, mindHexCurse: false };
   }
   return { dieType: 'd6', doomPassive: false, mindHexCurse: false };
+}
+
+export interface PassiveActivation {
+  active: boolean;
+  /** Short status label, e.g. `Active` / `Inactive`. */
+  label: string;
+  /** Human readable reason / condition description. */
+  detail: string;
+}
+
+/**
+ * Live activation state for a player's passive, used by the HUD so the passive
+ * indicator reflects whether it will actually fire on the next roll.
+ * Doom's passive is conditional (exactly one token outside base, no D4 curse);
+ * the other passives are triggered by events and stay armed.
+ */
+export function getPassiveActivation(state: GameState, seat: Seat): PassiveActivation {
+  const player = state.players[seat];
+  if (!player) {
+    return { active: false, label: 'Inactive', detail: 'No active player.' };
+  }
+  if (player.factionId !== 'doom') {
+    return {
+      active: true,
+      label: 'Active',
+      detail: 'Triggers automatically when its condition is met.',
+    };
+  }
+  if (hasPlayerStatus(state, seat, 'd4NextRoll')) {
+    return {
+      active: false,
+      label: 'Inactive',
+      detail: 'Mind Hex overrides this roll to D4.',
+    };
+  }
+  const onBoard = countTokensOnBoard(player);
+  if (onBoard === 1) {
+    return {
+      active: true,
+      label: 'Active',
+      detail: 'Exactly one token outside base — next roll is D6 + D2.',
+    };
+  }
+  return {
+    active: false,
+    label: 'Inactive',
+    detail: `Requires exactly one token outside base (${onBoard} outside).`,
+  };
+}
+
+/**
+ * Returns the single legal token move when auto play may resolve it without a
+ * player decision. Only applies to plain movement (never skills or Luck Hex
+ * extra rolls) and only when exactly one move exists.
+ */
+export function getSingleAutoMove(state: GameState): ValidMove | null {
+  if (state.phase !== 'move') return null;
+  const moves = getValidMovesForState(state);
+  if (moves.length !== 1) return null;
+  const move = moves[0]!;
+  if (move.pendingLuckHex) return null;
+  return move;
 }
 
 export type SkillUnavailableReason =

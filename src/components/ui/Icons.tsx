@@ -93,6 +93,25 @@ export function CameraResetIcon({ className }: IconProps) {
   );
 }
 
+export function Camera3DIcon({ className }: IconProps) {
+  return (
+    <StrokeIcon className={className}>
+      <path d="M4 9.2 12 4.5l8 4.7v5.6L12 19.5 4 14.8V9.2Z" />
+      <path d="M4 9.2 12 14l8-4.8" />
+      <path d="M12 14v5.5" />
+    </StrokeIcon>
+  );
+}
+
+export function CameraTopIcon({ className }: IconProps) {
+  return (
+    <StrokeIcon className={className}>
+      <rect x="4" y="4" width="16" height="16" rx="3" />
+      <path d="M4 10h16M4 14h16M10 4v16M14 4v16" />
+    </StrokeIcon>
+  );
+}
+
 export function BackIcon({ className }: IconProps) {
   return (
     <StrokeIcon className={className}>

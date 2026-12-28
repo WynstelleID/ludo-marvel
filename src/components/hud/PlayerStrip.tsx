@@ -62,7 +62,7 @@ const PLAYER_EFFECT_SHORT: Record<string, string> = {
   hiddenDiceResult: 'Next roll hidden',
 };
 
-export function PlayerStrip() {
+export function PlayerStrip({ compact = false }: { compact?: boolean }) {
   const displayedState = useGameStore((state) => state.displayedState);
   const skillSelections = useGameStore((state) => state.skillSelections);
   const toggleSkillSeatTarget = useGameStore((state) => state.toggleSkillSeatTarget);
@@ -84,7 +84,11 @@ export function PlayerStrip() {
 
   return (
     <div
-      className="grid w-full grid-cols-2 gap-1.5 sm:flex sm:max-w-[820px] sm:items-stretch sm:justify-center"
+      className={
+        compact
+          ? 'flex w-full max-w-[560px] items-stretch justify-center gap-1.5'
+          : 'grid w-full grid-cols-2 gap-1.5 sm:flex sm:max-w-[820px] sm:items-stretch sm:justify-center'
+      }
       aria-label="Player progress"
     >
       {summaries.map((summary: PlayerSummary) => {
@@ -118,9 +122,11 @@ export function PlayerStrip() {
                   }
                 : undefined
             }
-            className={`glass-panel-soft relative flex min-w-0 items-center gap-2 rounded-xl border px-2 py-1.5 transition-[border-color,box-shadow,transform] duration-200 sm:min-w-[150px] sm:flex-1 ${
-              targetable ? 'focus-ring cursor-pointer hover:brightness-110' : ''
-            }`}
+            className={`glass-panel-soft relative flex min-w-0 items-center rounded-xl border transition-[border-color,box-shadow,transform] duration-200 ${
+              compact
+                ? 'gap-1.5 px-1.5 py-1'
+                : 'gap-2 px-2 py-1.5 sm:min-w-[150px] sm:flex-1'
+            } ${targetable ? 'focus-ring cursor-pointer hover:brightness-110' : ''}`}
             style={{
               borderColor: targetSelected
                 ? palette.accent
@@ -144,7 +150,9 @@ export function PlayerStrip() {
             title={`${summary.player.name} (${faction.name}) — ${summary.tokensFinished}/4 tokens home, ${summary.player.stats.captures} captured, ${gauge}/3 Gauge${isComputer ? ', computer controlled' : ''}`}
           >
             <div
-              className="grid h-7 w-7 flex-none place-items-center rounded-lg border"
+              className={`grid flex-none place-items-center rounded-lg border ${
+                compact ? 'h-6 w-6' : 'h-7 w-7'
+              }`}
               style={{
                 borderColor: `${palette.accent}${active ? '66' : '33'}`,
                 background: `radial-gradient(circle at 35% 25%, ${palette.primary}44, ${palette.dark} 78%)`,
@@ -153,16 +161,16 @@ export function PlayerStrip() {
             >
               <FactionSigil
                 factionId={summary.player.factionId}
-                className="h-[1.1rem] w-[1.1rem]"
+                className={compact ? 'h-3.5 w-3.5' : 'h-[1.1rem] w-[1.1rem]'}
               />
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-1.5">
                 <span className="flex min-w-0 items-center gap-1">
                   <span
-                    className={`truncate text-[10px] font-bold tracking-tight sm:text-[11px] ${
-                      active ? 'text-white' : 'text-slate-300'
-                    }`}
+                    className={`truncate font-bold tracking-tight ${
+                      compact ? 'text-[9px]' : 'text-[10px] sm:text-[11px]'
+                    } ${active ? 'text-white' : 'text-slate-300'}`}
                   >
                     {summary.player.name}
                   </span>
@@ -213,7 +221,7 @@ export function PlayerStrip() {
                     </span>
                   ))}
                 </div>
-              ) : summary.player.stats.captures > 0 ? (
+              ) : compact ? null : summary.player.stats.captures > 0 ? (
                 <div className="mt-0.5 hidden text-[8px] font-bold uppercase tracking-[0.12em] text-slate-400/65 sm:block">
                   {faction.name} · {summary.player.stats.captures} captured
                 </div>

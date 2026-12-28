@@ -8,6 +8,11 @@ import {
 import { createMatch } from './createMatch';
 import { computeValidMoves, getActiveSeat } from './moves';
 import { reduce } from './reduce';
+import {
+  getNextRollDiePreview,
+  getPassiveActivation,
+  getSingleAutoMove,
+} from './selectors';
 import { addStatusEffect, getPlayerStatuses, getTokenStatuses } from './statuses';
 import type {
   EngineResult,
@@ -472,6 +477,37 @@ describe('Dr. Doom skills', () => {
       value: 3,
       doomPassive: false,
     });
+  });
+
+  it('THERE IS ONLY DOOM! activation is evaluated dynamically from the board state', () => {
+    const state = createMatch(['doom', 'scarlet'], 'doom-activation');
+    // 0 outside base -> inactive
+    expect(getNextRollDiePreview(state, 0).doomPassive).toBe(false);
+    expect(getPassiveActivation(state, 0).active).toBe(false);
+    // 2 outside base -> inactive (not "at most one")
+    setProgress(state, 0, 0, 5);
+    setProgress(state, 0, 1, 10);
+    expect(getNextRollDiePreview(state, 0).doomPassive).toBe(false);
+    expect(getPassiveActivation(state, 0).active).toBe(false);
+    // frozens / base -> inactive
+    setProgress(state, 0, 0, FINISH_PROGRESS);
+    setProgress(state, 0, 1, -1);
+    expect(getNextRollDiePreview(state, 0).doomPassive).toBe(false);
+    expect(getPassiveActivation(state, 0).active).toBe(false);
+    // exactly 1 outside -> active
+    setProgress(state, 0, 0, 5);
+    expect(getNextRollDiePreview(state, 0).doomPassive).toBe(true);
+    expect(getPassiveActivation(state, 0).active).toBe(true);
+    // Mind Hex curse overrides the passive for that roll
+    addStatusEffect(state, { type: 'd4NextRoll', targetSeat: 0, sourceSeat: 2 }, []);
+    expect(getNextRollDiePreview(state, 0)).toMatchObject({
+      dieType: 'd4',
+      doomPassive: false,
+      mindHexCurse: true,
+    });
+    expect(getPassiveActivation(state, 0).active).toBe(false);
+    // Other factions' previews are untouched
+    expect(getNextRollDiePreview(state, 2).doomPassive).toBe(false);
   });
 
   it('DOOMBOTS costs 1 Gauge, pushes up to 2 different enemy tokens outside base back 1 square, and does not end the turn', () => {
@@ -1404,5 +1440,57 @@ describe('status effect combinations', () => {
     expect(getPlayerStatuses(state, 2, 'd4NextRoll')).toHaveLength(1);
     expect(getTokenStatuses(state, 's1-t0', 'luckHex')).toHaveLength(1);
     expect(getTokenStatuses(state, 's1-t1', 'luckHex')).toHaveLength(0);
+  });
+});
+
+describe('Auto Play single-token move helper', () => {
+  it('returns the only legal plain move when exactly one token can move', () => {
+    const state = createMatch(['doom', 'scarlet'], 'auto-single');
+    state.players[0]!.gauge = 0; // Auto play must not depend on Gauge
+    setProgress(state, 0, 0, 4);
+    setProgress(state, 0, 1, FINISH_PROGRESS);
+    setProgress(state, 0, 2, FINISH_PROGRESS);
+    setProgress(state, 0, 3, FINISH_PROGRESS);
+    state.phase = 'move';
+    state.dice = 3;
+    state.diceBase = 3;
+
+    const move = getSingleAutoMove(state);
+    expect(move).toMatchObject({
+      tokenId: 's0-t0',
+      fromProgress: 4,
+      toProgress: 7,
+      path: [5, 6, 7],
+      exitsBase: false,
+    });
+    expect(state.players[0]?.gauge).toBe(0);
+  });
+
+  it('returns null when several tokens could move or when no move exists', () => {
+    const state = createMatch(['doom', 'scarlet'], 'auto-multi');
+    setProgress(state, 0, 0, 4);
+    setProgress(state, 0, 1, 10);
+    state.phase = 'move';
+    state.dice = 3;
+    state.diceBase = 3;
+    // Two movable tokens: leave the choice to the player.
+    expect(getSingleAutoMove(state)).toBeNull();
+
+    // Only one legal move again, but blocked by a pending Luck Hex roll: still null.
+    setProgress(state, 0, 1, FINISH_PROGRESS);
+    addStatusEffect(
+      state,
+      { type: 'luckHex', targetSeat: 0, targetTokenId: 's0-t0', sourceSeat: 2 },
+      [],
+    );
+    expect(getSingleAutoMove(state)).toBeNull();
+
+    // No legal move at all (overshoot).
+    const stuck = createMatch(['doom', 'scarlet'], 'auto-stuck');
+    setProgress(stuck, 0, 0, FINISH_PROGRESS - 1);
+    stuck.phase = 'move';
+    stuck.dice = 2;
+    stuck.diceBase = 2;
+    expect(getSingleAutoMove(stuck)).toBeNull();
   });
 });

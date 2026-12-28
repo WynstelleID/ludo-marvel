@@ -383,7 +383,7 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
   if (variant === 'compact') {
     return (
       <div
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl border px-2.5 py-2"
+        className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl border px-2 py-1.5"
         style={{
           borderColor: `${palette.accent}2e`,
           background:
@@ -391,7 +391,7 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
         }}
       >
         <div
-          className="grid h-11 w-11 flex-none place-items-center rounded-xl border"
+          className="grid h-9 w-9 flex-none place-items-center rounded-xl border"
           style={{
             borderColor: `${palette.accent}55`,
             background: `radial-gradient(circle at 35% 25%, ${palette.primary}3d, rgba(5, 8, 15, 0.9) 80%)`,
@@ -399,11 +399,11 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
             opacity: dimmed ? 0.75 : 1,
           }}
         >
-          <DiceFace value={showValue} className="h-8 w-8" />
+          <DiceFace value={showValue} className="h-7 w-7" />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-1.5">
-            <span className="text-xl font-black leading-none tabular-nums text-white">
+            <span className="text-lg font-black leading-none tabular-nums text-white">
               {rolling ? '·' : (dieValue ?? (dieHidden ? '?' : '—'))}
               {!rolling && bonusValue !== null ? (
                 <span className="ml-0.5 text-[10px] font-bold text-slate-300">
@@ -411,17 +411,17 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
                 </span>
               ) : null}
             </span>
-            <span className="shrink-0 text-[8px] font-bold uppercase tracking-[0.1em] text-slate-400/80">
+            <span className="shrink-0 truncate text-[8px] font-bold uppercase tracking-[0.1em] text-slate-400/80">
               {compactCaption}
             </span>
           </div>
-          <div className="mt-0.5 line-clamp-2 text-[9px] leading-tight text-slate-400/75">
+          <div className="mt-0.5 line-clamp-1 text-[8px] leading-tight text-slate-400/75">
             {compactStatusText}
           </div>
         </div>
         <button
           type="button"
-          className="btn-primary focus-ring min-w-[72px] flex-none px-3 py-2.5 text-[10px] tracking-[0.08em]"
+          className="btn-roll-compact focus-ring"
           aria-disabled={!buttonActive}
           disabled={
             pendingDiceInteraction ? pendingActorIsComputer : isComputerTurn

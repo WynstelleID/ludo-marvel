@@ -12,7 +12,7 @@ export function Notifications() {
 
   return (
     <div
-      className="pointer-events-none fixed left-1/2 top-[calc(env(safe-area-inset-top)+11.8rem)] z-30 flex w-[min(92vw,390px)] -translate-x-1/2 flex-col items-center gap-1.5 lg:top-[6.6rem]"
+      className="hud-notifications pointer-events-none fixed left-1/2 z-30 flex w-[min(92vw,390px)] -translate-x-1/2 flex-col items-center gap-1.5"
       aria-live="polite"
       aria-atomic="false"
     >

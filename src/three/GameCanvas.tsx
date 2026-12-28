@@ -40,7 +40,6 @@ export function GameCanvas() {
         }}
       >
         <color attach="background" args={['#04060d']} />
-        <fog attach="fog" args={['#04060d', 30, 64]} />
         <Suspense fallback={null}>
           <Environment />
           <Board />

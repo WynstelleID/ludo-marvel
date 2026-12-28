@@ -10,6 +10,7 @@ import {
 } from '../game/setup/participants';
 
 export type Screen = 'menu' | 'setup' | 'assignment' | 'game';
+export type CameraMode = '3d' | 'top';
 export type { GameMode, SetupConfigId };
 
 interface UiState {
@@ -21,6 +22,7 @@ interface UiState {
   settingsOpen: boolean;
   pauseOpen: boolean;
   cameraResetNonce: number;
+  cameraMode: CameraMode;
   setScreen: (screen: Screen) => void;
   setGameMode: (mode: GameMode) => void;
   setSetupConfigId: (id: SetupConfigId) => void;
@@ -33,6 +35,8 @@ interface UiState {
   openPause: () => void;
   closePause: () => void;
   requestCameraReset: () => void;
+  setCameraMode: (mode: CameraMode) => void;
+  toggleCameraMode: () => void;
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -44,6 +48,7 @@ export const useUiStore = create<UiState>((set) => ({
   settingsOpen: false,
   pauseOpen: false,
   cameraResetNonce: 0,
+  cameraMode: '3d',
   setScreen: (screen) =>
     set((state) => ({
       screen,
@@ -91,4 +96,7 @@ export const useUiStore = create<UiState>((set) => ({
   closePause: () => set({ pauseOpen: false }),
   requestCameraReset: () =>
     set((state) => ({ cameraResetNonce: state.cameraResetNonce + 1 })),
+  setCameraMode: (mode) => set({ cameraMode: mode }),
+  toggleCameraMode: () =>
+    set((state) => ({ cameraMode: state.cameraMode === '3d' ? 'top' : '3d' })),
 }));
