@@ -2,10 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, type ComponentRef } from 'reac
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
+import { useHudLayout } from '../../hooks/useHudLayout';
 import { useHudInsets, type HudBlocker } from '../../hooks/useHudInsets';
 import { useReducedMotion } from '../../hooks/useMediaQuery';
 import { useGameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
+import { getTopFrameBounds, getTraySide } from '../dice/trayLayout';
+import { fitDesktopTopView } from './topViewFit';
 import { getCutsceneCamera } from '../cinematics/cutsceneSpec';
 
 type OrbitControlsRef = ComponentRef<typeof OrbitControls>;
@@ -58,12 +61,11 @@ function cameraBucket(width: number, height: number): 'desktop' | 'tablet' | 'ph
 }
 
 /**
- * Top-down camera config. The board spans roughly 15 units wide (±7.6) and the
- * dice tray sits at z≈9.45, so the frame needs ~17 units horizontally and ~19
- * units vertically (z from -8 to +11). The distance is derived per axis so the
- * board and tray stay fully in frame in both portrait and landscape, and the
- * HUD insets (top bar / bottom action bar) are subtracted from the usable
- * height so the board is not hidden behind the interface.
+ * Top-down camera config. The framing bounds come from the shared tray layout
+ * (board plus the dice tray, which sits right of the board in wide viewports
+ * and below it in portrait). The distance is derived per axis so board + tray
+ * stay fully in frame, and HUD insets are subtracted from the usable height so
+ * nothing hides behind the interface.
  */
 function topCameraConfig(
   width: number,
@@ -71,9 +73,12 @@ function topCameraConfig(
   insets: { top: number; bottom: number },
 ): CameraConfig {
   const aspect = width / Math.max(height, 1);
-  const xExtent = 17.2;
-  const zExtent = 19.4;
-  const targetZ = 1.5;
+  const side = getTraySide('top', width, height);
+  const bounds = getTopFrameBounds(side);
+  const xExtent = bounds.xMax - bounds.xMin;
+  const zExtent = bounds.zMax - bounds.zMin;
+  const targetX = (bounds.xMin + bounds.xMax) / 2;
+  const targetZ = (bounds.zMin + bounds.zMax) / 2;
   const fov = 38;
   const fovRad = (fov * Math.PI) / 180;
   const verticalSpan = 2 * Math.tan(fovRad / 2);
@@ -87,11 +92,11 @@ function topCameraConfig(
   // Shift the look target so the visible board centre sits inside the usable band.
   const screenShift = (insets.top - insets.bottom) / 2;
   const targetZShift = -(screenShift / Math.max(height, 1)) * (distance * verticalSpan);
-  const target: [number, number, number] = [0, 0, targetZ + targetZShift];
+  const target: [number, number, number] = [targetX, 0, targetZ + targetZShift];
   return {
     // Tiny z offset keeps OrbitControls off its polar singularity (phi = 0)
     // while remaining visually directly overhead.
-    position: [0, distance, targetZ + targetZShift + 0.001],
+    position: [targetX, distance, targetZ + targetZShift + 0.001],
     target,
     fov,
     minDistance: Math.max(distance * 0.5, 8),
@@ -250,6 +255,7 @@ export function CameraRig() {
   const cameraMode = useUiStore((state) => state.cameraMode);
   const cutscene = useGameStore((state) => state.cutscene);
   const reducedMotion = useReducedMotion();
+  const hudLayout = useHudLayout();
 
   const bucket = cameraBucket(size.width, size.height);
   const insets = useHudInsets(true);
@@ -260,17 +266,40 @@ export function CameraRig() {
     .join(';')}`;
   const insetsRef = useRef(insets);
   insetsRef.current = insets;
-  const config = useMemo(
-    () =>
-      cameraMode === 'top'
-        ? topCameraConfig(size.width, size.height, {
-            top: insetsTop,
-            bottom: insetsBottom,
-          })
-        : fit3DCamera(bucket, size.width, size.height, insetsRef.current),
+  const isDesktopLayout = hudLayout === 'desktop';
+  const config = useMemo((): CameraConfig => {
+      if (cameraMode === 'top') {
+        // Desktop top view uses the HUD-free area (the three bottom panels sit
+        // in the corners) so the board fills the screen; smaller screens keep
+        // the full-width band inset fit.
+        if (isDesktopLayout) {
+          const side = getTraySide('top', size.width, size.height);
+          const fit = fitDesktopTopView(
+            size.width,
+            size.height,
+            insetsRef.current.blockers,
+            side,
+          );
+          return {
+            position: [fit.targetX, fit.distance, fit.targetZ + 0.001],
+            target: [fit.targetX, 0, fit.targetZ],
+            fov: fit.fov,
+            minDistance: Math.max(fit.distance * 0.5, 8),
+            maxDistance: Math.max(fit.distance * 1.8, 30),
+            minPolarAngle: 0,
+            maxPolarAngle: 0,
+          };
+        }
+        return topCameraConfig(size.width, size.height, {
+          top: insetsTop,
+          bottom: insetsBottom,
+        });
+      }
+      return fit3DCamera(bucket, size.width, size.height, insetsRef.current);
+    },
     // insetsSignature tracks the full insets identity for the memo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cameraMode, bucket, size.width, size.height, insetsSignature],
+    [cameraMode, bucket, size.width, size.height, insetsSignature, isDesktopLayout],
   );
 
   const configRef = useRef(config);

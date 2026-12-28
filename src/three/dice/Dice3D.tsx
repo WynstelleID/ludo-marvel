@@ -1,16 +1,28 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
+import { useReducedMotion } from '../../hooks/useMediaQuery';
 import { useGameStore } from '../../stores/gameStore';
+import { useUiStore } from '../../stores/uiStore';
 import type { PresentationStep } from '../../game/presentation/timeline';
 import { createParticleTexture } from '../textures';
+import { getTrayWorldPosition } from './trayLayout';
+import {
+  DICE_ZOOM_LIFT,
+  DICE_ZOOM_SCALE,
+  diceZoomEnvelope,
+} from './diceZoom';
 
 const DIE_HALF = 0.34;
+// Tray contents live at the group's local origin; the root group is translated
+// to the mode-specific world position (below the board in 3D, right of the
+// board in Top View).
 const TRAY_X = 0;
 const TRAY_Y = 0.05;
-const TRAY_Z = 9.45;
+const TRAY_Z = 0;
 const REST_Y = TRAY_Y + DIE_HALF + 0.01;
+const TRAY_MODE_LERP = 9;
 
 const FACE_DATA: Record<
   number,
@@ -236,7 +248,18 @@ function createDieOverlayTexture(label: string, color: string): THREE.CanvasText
 export function Dice3D() {
   const activeStep = useGameStore((state) => state.activeStep);
   const displayedState = useGameStore((state) => state.displayedState);
+  const cameraMode = useUiStore((state) => state.cameraMode);
+  const { size } = useThree();
+  const reducedMotion = useReducedMotion();
+  const reducedMotionRef = useRef(reducedMotion);
+  reducedMotionRef.current = reducedMotion;
+  const trayModeRef = useRef(cameraMode);
+  trayModeRef.current = cameraMode;
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
 
+  const trayRootRef = useRef<THREE.Group>(null);
+  const trayPosRef = useRef(new THREE.Vector2(0, 9.45));
   const dieRef = useRef<THREE.Group>(null);
   const d6BodyRef = useRef<THREE.Group>(null);
   const d4BodyRef = useRef<THREE.Mesh>(null);
@@ -399,7 +422,22 @@ export function Dice3D() {
     glowMaterial,
   ]);
 
-  useFrame(() => {
+  useFrame((_, delta) => {
+    const trayRoot = trayRootRef.current;
+    if (trayRoot) {
+      // Slide the whole tray (and die) to the right of the board in Top View,
+      // and back below the board in 3D mode. Lerped so mode switches are smooth.
+      const target = getTrayWorldPosition(
+        trayModeRef.current,
+        sizeRef.current.width,
+        sizeRef.current.height,
+      );
+      const blend = 1 - Math.exp(-delta * TRAY_MODE_LERP);
+      trayPosRef.current.x += (target[0] - trayPosRef.current.x) * blend;
+      trayPosRef.current.y += (target[1] - trayPosRef.current.y) * blend;
+      trayRoot.position.set(trayPosRef.current.x, 0, trayPosRef.current.y);
+    }
+
     const die = dieRef.current;
     if (!die) return;
     const now = performance.now();
@@ -490,6 +528,7 @@ export function Dice3D() {
         animationRef.current = null;
         die.quaternion.copy(currentQuatRef.current);
         die.position.set(TRAY_X, REST_Y, TRAY_Z);
+        die.scale.setScalar(1);
         die.visible = !overlayHiddenRef.current;
         if (overlay) {
           overlay.visible = overlayLabelRef.current !== null;
@@ -519,12 +558,18 @@ export function Dice3D() {
       );
       die.quaternion.copy(spinQuat).multiply(baseQuat);
 
+      // Zoom envelope: grow toward the camera, roll, then settle back.
+      const zoomEnv = reducedMotionRef.current ? 0 : diceZoomEnvelope(t);
+      const zoomScale = 1 + zoomEnv * (DICE_ZOOM_SCALE - 1);
+      const zoomLift = zoomEnv * DICE_ZOOM_LIFT;
+      die.scale.setScalar(zoomScale);
+
       const driftX = Math.sin(t * Math.PI * 2) * 0.16 * (1 - t);
       const driftZ = Math.cos(t * Math.PI * 2.4) * 0.14 * (1 - t);
       const hop =
         Math.sin(Math.PI * t) * 0.92 +
         Math.abs(Math.sin(t * Math.PI * 3)) * 0.28 * (1 - t);
-      die.position.set(TRAY_X + driftX, REST_Y + hop, TRAY_Z + driftZ);
+      die.position.set(TRAY_X + driftX, REST_Y + hop + zoomLift, TRAY_Z + driftZ);
 
       if (overlayHiddenRef.current) {
         // Hidden roll: the die body never renders, only a spinning "?" marker
@@ -534,11 +579,15 @@ export function Dice3D() {
           overlay.visible = true;
           overlay.position.set(
             TRAY_X + driftX,
-            REST_Y + hop + 0.34,
+            REST_Y + hop + zoomLift + 0.34 * zoomScale,
             TRAY_Z + driftZ,
           );
           const scale = 1 + Math.sin(t * Math.PI * 6) * 0.08;
-          overlay.scale.set(0.72 * scale, 0.36 * scale, 1);
+          overlay.scale.set(
+            0.72 * scale * zoomScale,
+            0.36 * scale * zoomScale,
+            1,
+          );
         }
       } else {
         if (overlay) overlay.visible = false;
@@ -549,6 +598,7 @@ export function Dice3D() {
 
     die.visible = !overlayHiddenRef.current;
     die.quaternion.copy(currentQuatRef.current);
+    die.scale.setScalar(1);
     const idleBob = Math.sin(now * 0.0015) * 0.018;
     die.position.set(TRAY_X, REST_Y + idleBob, TRAY_Z);
 
@@ -570,7 +620,7 @@ export function Dice3D() {
   });
 
   return (
-    <group>
+    <group ref={trayRootRef}>
       <group position={[TRAY_X, 0, TRAY_Z]}>
         <mesh position={[0, -0.1, 0]} material={trayMaterial} receiveShadow>
           <cylinderGeometry args={[1.14, 1.24, 0.3, 56]} />

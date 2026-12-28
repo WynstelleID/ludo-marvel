@@ -369,6 +369,8 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
 
   const handleRoll = () => {
     void audioManager.unlock();
+    // Ignore repeated clicks while the roll animation timeline is playing.
+    if (locked) return;
     if (phase === 'move') {
       useGameStore.getState().moveSelectedToken();
       return;
@@ -423,9 +425,7 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
           type="button"
           className="btn-roll-compact focus-ring"
           aria-disabled={!buttonActive}
-          disabled={
-            pendingDiceInteraction ? pendingActorIsComputer : isComputerTurn
-          }
+          disabled={pendingDiceInteraction ? pendingActorIsComputer : isComputerTurn || locked}
           aria-label={buttonLabel}
           onClick={handleRoll}
         >
@@ -534,9 +534,7 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
           type="button"
           className="btn-primary focus-ring min-w-[122px] flex-none px-4 py-3 text-[11px] tracking-[0.1em]"
           aria-disabled={!buttonActive}
-          disabled={
-            pendingDiceInteraction ? pendingActorIsComputer : isComputerTurn
-          }
+          disabled={pendingDiceInteraction ? pendingActorIsComputer : isComputerTurn || locked}
           aria-label={buttonLabel}
           onClick={handleRoll}
         >
