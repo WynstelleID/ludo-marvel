@@ -63,8 +63,16 @@ export function TokenStatusPanel({ variant = 'full' }: TokenStatusPanelProps) {
   const palette = faction.palette;
   const tokenOwnerLabel = `${player.name}${player.participantType === 'computer' ? ' (COM)' : ''} · ${faction.name}`;
   const validMoves =
-    displayedState.phase === 'move' && displayedState.dice !== null && !locked
-      ? computeValidMoves(displayedState, seat, displayedState.dice)
+    displayedState.phase === 'move' &&
+    displayedState.dice !== null &&
+    !locked &&
+    !displayedState.rollHidden
+      ? computeValidMoves(
+          displayedState,
+          seat,
+          displayedState.dice,
+          displayedState.diceBase ?? displayedState.dice,
+        )
       : [];
 
   const selectToken = (token: TokenState) => {

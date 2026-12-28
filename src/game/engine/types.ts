@@ -5,8 +5,8 @@ import type { ParticipantType } from '../setup/participants';
 
 export type { Seat, StatusEffectType, ParticipantType };
 
-export type DieType = 'd3' | 'd4' | 'd6' | 'd8';
-export type GamePhase = 'roll' | 'move' | 'skillTarget' | 'gameOver';
+export type DieType = 'd2' | 'd3' | 'd4' | 'd6';
+export type GamePhase = 'roll' | 'move' | 'skillTarget' | 'pendingDice' | 'gameOver';
 export type SkillType = 'passive' | 'active' | 'ultimate';
 export type ActiveSkillType = Exclude<SkillType, 'passive'>;
 export type SkillTargetType =
@@ -15,6 +15,40 @@ export type SkillTargetType =
   | 'ownToken'
   | 'enemyPlayer'
   | 'upToEnemyTokens';
+
+export interface DiceBonus {
+  dieType: 'd2';
+  value: number;
+}
+
+export interface PendingLuckHex {
+  kind: 'luckHex';
+  tokenId: string;
+  seat: Seat;
+}
+
+export interface PendingDefenseDuel {
+  kind: 'defenseDuel';
+  passiveId: DefensePassiveId;
+  defenderSeat: Seat;
+  attackerSeat: Seat;
+  attackerTokenId: string;
+  victimTokenId: string;
+  victimProgress: number;
+  toProgress: number;
+  defenderRoll: number | null;
+  attackerRoll: number | null;
+  queue: TokenVictim[];
+  capturedVictims: TokenVictim[];
+  mindHexSourceSeat: Seat | null;
+}
+
+export type PendingDice = PendingLuckHex | PendingDefenseDuel;
+
+export function getPendingDiceActorSeat(pending: PendingDice): Seat {
+  if (pending.kind === 'luckHex') return pending.seat;
+  return pending.defenderRoll === null ? pending.defenderSeat : pending.attackerSeat;
+}
 
 export interface PendingSkill {
   skillId: string;
@@ -76,7 +110,9 @@ export interface PlayerRanking {
 export interface LastRoll {
   seat: Seat;
   value: number;
+  baseValue: number;
   dieType: DieType;
+  bonus: DiceBonus | null;
   hidden: boolean;
 }
 
@@ -87,11 +123,14 @@ export interface GameState {
   activeIndex: number;
   phase: GamePhase;
   dice: number | null;
+  diceBase: number | null;
   diceType: DieType | null;
+  diceBonus: DiceBonus | null;
   rollHidden: boolean;
   lastRoll: LastRoll | null;
   turnNumber: number;
   pendingSkill: PendingSkill | null;
+  pendingDice: PendingDice | null;
   skillRollCache: Record<string, number>;
   statusEffects: ActiveStatusEffect[];
   nextStatusId: number;
@@ -107,6 +146,7 @@ export interface ValidMove {
   path: number[];
   exitsBase: boolean;
   reverse?: boolean;
+  pendingLuckHex?: boolean;
 }
 
 export interface TokenVictim {
@@ -124,16 +164,48 @@ export interface RollModification {
 
 export type GaugeReason = 'stomp' | 'shadowOfVoid' | 'activeSkill' | 'ultimateSkill';
 
+export type DefensePassiveId =
+  | 'sentry-strength-of-suns'
+  | 'thor-might-of-asgardian';
+
 export type GameEvent =
   | {
       type: 'DICE_ROLLED';
       seat: Seat;
       value: number;
+      baseValue: number;
       dieType: DieType;
+      bonus: DiceBonus | null;
       hidden: boolean;
       doomPassive: boolean;
       mindHexCurse: boolean;
       modifications: RollModification[];
+      turnNumber: number;
+    }
+  | {
+      type: 'LUCK_HEX_ROLL_REQUIRED';
+      seat: Seat;
+      tokenId: string;
+      turnNumber: number;
+    }
+  | {
+      type: 'LUCK_HEX_ROLLED';
+      seat: Seat;
+      tokenId: string;
+      originalValue: number;
+      additionalValue: number;
+      movementValue: number;
+      turnNumber: number;
+    }
+  | {
+      type: 'DUEL_DIE_ROLLED';
+      passiveId: DefensePassiveId;
+      role: 'defender' | 'attacker';
+      defenderSeat: Seat;
+      attackerSeat: Seat;
+      seat: Seat;
+      value: number;
+      dieType: 'd6';
       turnNumber: number;
     }
   | {
@@ -178,6 +250,7 @@ export type GameEvent =
       seat: Seat;
       value: number;
       hidden: boolean;
+      reason: 'six' | 'stomp';
     }
   | {
       type: 'TURN_ENDED';
@@ -243,7 +316,7 @@ export type GameEvent =
     }
   | {
       type: 'PASSIVE_DEFENSE';
-      passiveId: 'sentry-strength-of-suns' | 'thor-might-of-asgardian';
+      passiveId: DefensePassiveId;
       defenderSeat: Seat;
       attackerSeat: Seat;
       victimTokenId: string;
@@ -289,7 +362,9 @@ export type GameErrorCode =
   | 'SKILL_TARGET_REQUIRED'
   | 'SKILL_NO_TARGETS'
   | 'INVALID_SKILL_TARGET'
-  | 'NO_PENDING_SKILL';
+  | 'NO_PENDING_SKILL'
+  | 'NO_PENDING_DICE'
+  | 'WRONG_DICE_ACTOR';
 
 export interface GameError {
   code: GameErrorCode;
@@ -330,12 +405,17 @@ export interface GameActionCancelSkill {
   type: 'CANCEL_SKILL';
 }
 
+export interface GameActionRollPendingDice {
+  type: 'ROLL_PENDING_DICE';
+}
+
 export type GameAction =
   | GameActionRoll
   | GameActionMoveToken
   | GameActionBeginSkill
   | GameActionConfirmSkill
-  | GameActionCancelSkill;
+  | GameActionCancelSkill
+  | GameActionRollPendingDice;
 
 export type EngineResult = SuccessResult | ErrorResult;
 

@@ -3,6 +3,7 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { FACTION_ORDER, type FactionId } from '../../config/factions';
 import {
+  FINISH_PROGRESS,
   getProgressWorld,
   type Seat,
   type TokenWorldPosition,
@@ -552,6 +553,7 @@ export function TokenLayer() {
       displayedState,
       getActiveSeat(displayedState),
       displayedState.dice,
+      displayedState.diceBase ?? displayedState.dice,
     );
   }, [displayedState]);
 
@@ -559,6 +561,9 @@ export function TokenLayer() {
     () => new Set(validMoves.map((move) => move.tokenId)),
     [validMoves],
   );
+  // During a hidden roll the value (and therefore which tokens can move) stays
+  // concealed; the player may still try any of their tokens.
+  const hiddenRoll = Boolean(displayedState?.rollHidden);
 
   const statusTypesById = useMemo(() => {
     const map = new Map<string, StatusEffectType[]>();
@@ -627,7 +632,9 @@ export function TokenLayer() {
         : [];
 
     if (phase === 'move' && ownOnCell.length > 0) {
-      const candidates = ownOnCell.filter((tokenId) => validTokenIds.has(tokenId));
+      const candidates = hiddenRoll
+        ? ownOnCell
+        : ownOnCell.filter((tokenId) => validTokenIds.has(tokenId));
       if (candidates.length > 1) {
         store.openTokenChooser(candidates);
         return;
@@ -655,7 +662,10 @@ export function TokenLayer() {
           targetable && skillSelections.tokenIds.includes(view.token.id);
         const isOwnTurn =
           canInteract && activeSeat === view.token.seat && phase !== 'skillTarget';
-        const canMove = isOwnTurn && validTokenIds.has(view.token.id);
+        const canMove =
+          isOwnTurn &&
+          (hiddenRoll || validTokenIds.has(view.token.id)) &&
+          view.token.progress < FINISH_PROGRESS;
         const isSelected = canInteract && selectedTokenId === view.token.id;
         let ringState: RingState = 'none';
         if (targetable && !hasMotion) {
@@ -668,7 +678,13 @@ export function TokenLayer() {
           !hasMotion &&
           view.token.seat === activeSeat
         ) {
-          ringState = isSelected ? 'selected' : canMove ? 'movable' : 'active';
+          ringState = isSelected
+            ? 'selected'
+            : hiddenRoll
+              ? 'active'
+              : canMove
+                ? 'movable'
+                : 'active';
         }
         return (
           <Token3D

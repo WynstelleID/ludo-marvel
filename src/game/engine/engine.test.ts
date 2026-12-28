@@ -268,6 +268,49 @@ describe('Gauge system and stomp captures', () => {
     expect(moved.state.players[0]?.stats.captures).toBe(1);
   });
 
+  it('keeps the turn and allows another roll after a successful stomp on a non-6 roll', () => {
+    const rolled = ok(reduce(captureSetup(), { type: 'ROLL' }, scriptedRng([4])));
+    const moved = ok(
+      reduce(rolled.state, { type: 'MOVE_TOKEN', tokenId: 's0-t0' }, scriptedRng([])),
+    );
+    // Victim returned to base before the next action.
+    expect(moved.state.players[2]?.tokens[0]?.progress).toBe(-1);
+    expect(moved.state.players[0]?.tokens[0]?.progress).toBe(6);
+    // Turn state is reset and the attacker keeps the roll phase.
+    expect(moved.state.phase).toBe('roll');
+    expect(moved.state.dice).toBeNull();
+    expect(moved.state.pendingDice).toBeNull();
+    expect(getActiveSeat(moved.state)).toBe(0);
+    expect(eventsOf(moved.events, 'EXTRA_TURN')[0]).toMatchObject({
+      seat: 0,
+      reason: 'stomp',
+    });
+    expect(eventsOf(moved.events, 'TURN_ENDED')).toHaveLength(0);
+
+    // The next roll works normally and is not a duplicate.
+    const next = ok(reduce(moved.state, { type: 'ROLL' }, scriptedRng([2])));
+    expect(next.state.phase).toBe('move');
+    expect(next.state.dice).toBe(2);
+    expect(eventsOf(next.events, 'DICE_ROLLED')).toHaveLength(1);
+  });
+
+  it('still grants a single extra turn when a stomp happens on a rolled 6', () => {
+    const state = createMatch(['doom', 'scarlet'], 'stomp-on-six');
+    setProgress(state, 0, 0, 3);
+    setProgress(state, 0, 1, 0);
+    setProgress(state, 2, 0, 35);
+    const rolled = ok(reduce(state, { type: 'ROLL' }, scriptedRng([6])));
+    const moved = ok(
+      reduce(rolled.state, { type: 'MOVE_TOKEN', tokenId: 's0-t0' }, scriptedRng([])),
+    );
+    expect(moved.state.players[2]?.tokens[0]?.progress).toBe(-1);
+    expect(moved.state.phase).toBe('roll');
+    expect(getActiveSeat(moved.state)).toBe(0);
+    // Only one extra turn event, not two (6 + stomp must not double up).
+    expect(eventsOf(moved.events, 'EXTRA_TURN')).toHaveLength(1);
+    expect(eventsOf(moved.events, 'EXTRA_TURN')[0]?.reason).toBe('six');
+  });
+
   it('does not award Gauge or capture on a safe tile', () => {
     const safeIndex = 8; // start 0 + 4 + 4 => ring index 8 (safe star)
     expect(RING[safeIndex]).toBeDefined();
@@ -290,14 +333,14 @@ describe('Gauge system and stomp captures', () => {
   });
 
   it('awards Gauge once for each successfully stomped victim in a multi-capture', () => {
-    const state = createMatch(['doom', 'scarlet', 'thor'], 'multi');
+    // Thor attacks two plain victims (Doom + Scarlet) so no defense duel pauses the stomp.
+    const state = createMatch(['thor', 'doom', 'scarlet'], 'multi');
     setProgress(state, 0, 0, 2);
-    setProgress(state, 0, 1, 0);
     setProgress(state, 1, 0, 45); // ring 6
     setProgress(state, 2, 0, 32); // ring 6
     const rolled = ok(reduce(state, { type: 'ROLL' }, scriptedRng([4])));
     const moved = ok(
-      reduce(rolled.state, { type: 'MOVE_TOKEN', tokenId: 's0-t0' }, scriptedRng([2, 5])),
+      reduce(rolled.state, { type: 'MOVE_TOKEN', tokenId: 's0-t0' }, scriptedRng([])),
     );
     expect(moved.state.players[1]?.tokens[0]?.progress).toBe(-1);
     expect(moved.state.players[2]?.tokens[0]?.progress).toBe(-1);
@@ -347,30 +390,60 @@ describe('Gauge system and stomp captures', () => {
 });
 
 describe('Dr. Doom skills', () => {
-  it('THERE IS ONLY DOOM: rolls D8 with exactly one token outside base, otherwise D6', () => {
-    const oneOut = createMatch(['doom', 'scarlet'], 'doom-d8');
+  it('THERE IS ONLY DOOM: rolls D6 + D2 with exactly one token outside base, otherwise D6', () => {
+    const oneOut = createMatch(['doom', 'scarlet'], 'doom-d6d2');
     setProgress(oneOut, 0, 0, 5);
-    const d8 = ok(reduce(oneOut, { type: 'ROLL' }, scriptedRng([7])));
-    expect(d8.state.diceType).toBe('d8');
-    expect(d8.state.dice).toBe(7);
-    expect(eventsOf(d8.events, 'DICE_ROLLED')[0]).toMatchObject({
-      dieType: 'd8',
+    const boosted = ok(reduce(oneOut, { type: 'ROLL' }, scriptedRng([5, 2])));
+    expect(boosted.state.diceType).toBe('d6');
+    expect(boosted.state.diceBase).toBe(5);
+    expect(boosted.state.diceBonus).toEqual({ dieType: 'd2', value: 2 });
+    expect(boosted.state.dice).toBe(7);
+    expect(eventsOf(boosted.events, 'DICE_ROLLED')[0]).toMatchObject({
+      dieType: 'd6',
+      baseValue: 5,
+      bonus: { dieType: 'd2', value: 2 },
       value: 7,
       doomPassive: true,
     });
-    const moves = computeValidMoves(d8.state, 0, 7);
+    const moves = computeValidMoves(boosted.state, 0, 7, 5);
     expect(moves).toHaveLength(1);
     expect(moves[0]).toMatchObject({ tokenId: 's0-t0', fromProgress: 5, toProgress: 12 });
-    // base deployment needs a 6; 7 does not deploy
+    // base deployment needs a 6 on the D6, not the combined total
     expect(moves.some((move) => move.exitsBase)).toBe(false);
+
+    // A natural 6 on the D6 releases from base even though the D2 changes the total.
+    const releaseState = createMatch(['doom', 'scarlet'], 'doom-d6d2-release');
+    setProgress(releaseState, 0, 0, 10);
+    const released = ok(reduce(releaseState, { type: 'ROLL' }, scriptedRng([6, 2])));
+    expect(released.state.diceBase).toBe(6);
+    expect(released.state.diceBonus).toEqual({ dieType: 'd2', value: 2 });
+    expect(released.state.dice).toBe(8);
+    const releaseMoves = computeValidMoves(released.state, 0, 8, 6);
+    expect(releaseMoves.some((move) => move.exitsBase)).toBe(true);
+    expect(releaseMoves.find((move) => move.tokenId === 's0-t0')).toMatchObject({
+      fromProgress: 10,
+      toProgress: 18,
+    });
+
+    // A total of 6 that is NOT a natural 6 on the D6 does not release a token.
+    const fakeSixState = createMatch(['doom', 'scarlet'], 'doom-d6d2-fake6');
+    setProgress(fakeSixState, 0, 0, 10);
+    const fakeSix = ok(reduce(fakeSixState, { type: 'ROLL' }, scriptedRng([5, 1])));
+    expect(fakeSix.state.dice).toBe(6);
+    expect(fakeSix.state.diceBase).toBe(5);
+    const fakeMoves = computeValidMoves(fakeSix.state, 0, 6, 5);
+    expect(fakeMoves.some((move) => move.exitsBase)).toBe(false);
 
     const twoOut = createMatch(['doom', 'scarlet'], 'doom-d6-two');
     setProgress(twoOut, 0, 0, 5);
     setProgress(twoOut, 0, 1, 0);
     const d6 = ok(reduce(twoOut, { type: 'ROLL' }, scriptedRng([3])));
     expect(d6.state.diceType).toBe('d6');
+    expect(d6.state.diceBonus).toBeNull();
+    expect(d6.state.dice).toBe(3);
     expect(eventsOf(d6.events, 'DICE_ROLLED')[0]).toMatchObject({
       dieType: 'd6',
+      bonus: null,
       doomPassive: false,
     });
 
@@ -386,9 +459,10 @@ describe('Dr. Doom skills', () => {
     const state = createMatch(['scarlet', 'doom'], 'others-dice');
     state.activeIndex = 1; // Doom active with exactly one outside
     setProgress(state, 2, 0, 5);
-    const doomRoll = ok(reduce(state, { type: 'ROLL' }, scriptedRng([7])));
-    expect(doomRoll.state.diceType).toBe('d8');
+    const doomRoll = ok(reduce(state, { type: 'ROLL' }, scriptedRng([5, 2])));
+    expect(doomRoll.state.diceType).toBe('d6');
     expect(doomRoll.state.dice).toBe(7);
+    expect(doomRoll.state.diceBonus).toEqual({ dieType: 'd2', value: 2 });
     // Let Doom finish by moving then Scarlet becomes active, or inspect Scarlet at start directly.
     const scarletState = createMatch(['scarlet', 'doom'], 'scarlet-dice');
     setProgress(scarletState, 2, 0, 5); // Doom has one outside, but Scarlet is active
@@ -586,7 +660,7 @@ describe('Scarlet Witch skills', () => {
     expect(eventsOf(moved.events, 'STATUS_APPLIED').filter((e) => e.effectType === 'd4NextRoll')).toHaveLength(1);
   });
 
-  it('LUCK HEX costs 1 Gauge, uses the smaller of two dice for the hexed token only, and consumes after movement', () => {
+  it('LUCK HEX costs 1 Gauge, requires a manual additional D6 roll, uses the smaller result, and consumes after movement', () => {
     const state = createMatch(['scarlet', 'doom'], 'luck-hex');
     state.players[0]!.gauge = 1;
     setProgress(state, 2, 0, 10);
@@ -610,20 +684,24 @@ describe('Scarlet Witch skills', () => {
       activeIndex: 1,
       phase: 'roll',
       dice: null,
+      diceBase: null,
       diceType: null,
+      diceBonus: null,
       rollHidden: false,
+      pendingDice: null,
     };
-    const rolled = ok(reduce(doomTurn, { type: 'ROLL' }, scriptedRng([5, 2])));
+    const rolled = ok(reduce(doomTurn, { type: 'ROLL' }, scriptedRng([5])));
     const diceEvent = eventsOf(rolled.events, 'DICE_ROLLED')[0]!;
     expect(diceEvent.value).toBe(5);
-    expect(diceEvent.modifications).toEqual([
-      { tokenId: 's2-t0', type: 'luckHex', dieType: 'd6', value: 2 },
-    ]);
+    // Luck Hex no longer auto-rolls the additional D6 during the main roll.
+    expect(diceEvent.modifications).toEqual([]);
+    expect(rolled.state.dice).toBe(5);
+    expect(rolled.state.phase).toBe('move');
+
     const moves = computeValidMoves(rolled.state, 2, 5);
     expect(moves.find((m) => m.tokenId === 's2-t0')).toMatchObject({
       fromProgress: 10,
-      toProgress: 12,
-      path: [11, 12],
+      pendingLuckHex: true,
     });
     expect(moves.find((m) => m.tokenId === 's2-t1')).toMatchObject({
       fromProgress: 0,
@@ -631,12 +709,73 @@ describe('Scarlet Witch skills', () => {
       path: [1, 2, 3, 4, 5],
     });
 
-    const moved = ok(
+    // Selecting the hexed token suspends movement until the owner rolls manually.
+    const selected = ok(
       reduce(rolled.state, { type: 'MOVE_TOKEN', tokenId: 's2-t0' }, scriptedRng([])),
     );
-    expect(moved.state.players[2]?.tokens[0]?.progress).toBe(12);
-    expect(getTokenStatuses(moved.state, 's2-t0', 'luckHex')).toHaveLength(0);
-    expect(moved.state.players[2]?.tokens[1]?.progress).toBe(0);
+    expect(selected.state.phase).toBe('pendingDice');
+    expect(selected.state.pendingDice).toEqual({
+      kind: 'luckHex',
+      tokenId: 's2-t0',
+      seat: 2,
+    });
+    expect(eventsOf(selected.events, 'LUCK_HEX_ROLL_REQUIRED')).toHaveLength(1);
+    expect(eventsOf(selected.events, 'TOKEN_MOVED')).toHaveLength(0);
+    expect(selected.state.players[2]?.tokens[0]?.progress).toBe(10);
+
+    // Nothing else may happen while the extra roll is pending.
+    const blockedRoll = reduce(selected.state, { type: 'ROLL' }, scriptedRng([]));
+    expect(blockedRoll.ok).toBe(false);
+    const blockedMove = reduce(
+      selected.state,
+      { type: 'MOVE_TOKEN', tokenId: 's2-t1' },
+      scriptedRng([]),
+    );
+    expect(blockedMove.ok).toBe(false);
+
+    const extraRolled = ok(
+      reduce(selected.state, { type: 'ROLL_PENDING_DICE' }, scriptedRng([2])),
+    );
+    const hexEvent = eventsOf(extraRolled.events, 'LUCK_HEX_ROLLED')[0]!;
+    expect(hexEvent).toMatchObject({
+      seat: 2,
+      tokenId: 's2-t0',
+      originalValue: 5,
+      additionalValue: 2,
+      movementValue: 2,
+    });
+    expect(extraRolled.state.pendingDice).toBeNull();
+    expect(extraRolled.state.players[2]?.tokens[0]?.progress).toBe(12);
+    expect(extraRolled.state.players[2]?.tokens[1]?.progress).toBe(0);
+    expect(getTokenStatuses(extraRolled.state, 's2-t0', 'luckHex')).toHaveLength(0);
+  });
+
+  it('LUCK HEX uses the original roll when it is smaller than the additional D6', () => {
+    const state = createMatch(['scarlet', 'doom'], 'luck-hex-original-smaller');
+    setProgress(state, 2, 0, 10);
+    setProgress(state, 2, 1, 0);
+    addStatusEffect(
+      state,
+      { type: 'luckHex', targetSeat: 2, targetTokenId: 's2-t0', sourceSeat: 0 },
+      [],
+    );
+    state.activeIndex = 1;
+
+    const rolled = ok(reduce(state, { type: 'ROLL' }, scriptedRng([3])));
+    const selected = ok(
+      reduce(rolled.state, { type: 'MOVE_TOKEN', tokenId: 's2-t0' }, scriptedRng([])),
+    );
+    expect(selected.state.phase).toBe('pendingDice');
+    const extraRolled = ok(
+      reduce(selected.state, { type: 'ROLL_PENDING_DICE' }, scriptedRng([6])),
+    );
+    expect(eventsOf(extraRolled.events, 'LUCK_HEX_ROLLED')[0]).toMatchObject({
+      originalValue: 3,
+      additionalValue: 6,
+      movementValue: 3,
+    });
+    expect(extraRolled.state.players[2]?.tokens[0]?.progress).toBe(13);
+    expect(getTokenStatuses(extraRolled.state, 's2-t0', 'luckHex')).toHaveLength(0);
   });
 
   it('TWISTING HEX costs 3 Gauge, reverses the selected token next movement, and consumes after movement', () => {
@@ -687,29 +826,70 @@ describe('Scarlet Witch skills', () => {
 });
 
 describe('The Sentry skills', () => {
-  it('STRENGTH OF SUNS wins a D6 duel, prevents the stomp, pushes the attacker back 1, and awards no Gauge', () => {
+  it('STRENGTH OF SUNS pauses the stomp, requires both players to roll manually, and prevents the stomp when the defender wins', () => {
     const state = createMatch(['doom', 'sentry'], 'strength-of-suns-win');
     setProgress(state, 0, 0, 2);
     setProgress(state, 0, 1, 0);
     setProgress(state, 2, 0, 32); // ring 6
     const rolled = ok(reduce(state, { type: 'ROLL' }, scriptedRng([4])));
-    const moved = ok(
-      reduce(rolled.state, { type: 'MOVE_TOKEN', tokenId: 's0-t0' }, scriptedRng([5, 2])),
+    const pending = ok(
+      reduce(rolled.state, { type: 'MOVE_TOKEN', tokenId: 's0-t0' }, scriptedRng([])),
     );
-    expect(moved.state.players[2]?.tokens[0]?.progress).toBe(32);
-    expect(moved.state.players[0]?.tokens[0]?.progress).toBe(5);
-    expect(moved.state.players[2]?.gauge).toBe(0);
-    expect(moved.state.players[0]?.stats.captures).toBe(0);
-    expect(eventsOf(moved.events, 'TOKENS_CAPTURED')).toHaveLength(0);
-    expect(eventsOf(moved.events, 'GAUGE_CHANGED')).toHaveLength(0);
-    expect(eventsOf(moved.events, 'PASSIVE_DEFENSE')[0]).toMatchObject({
+    expect(pending.state.phase).toBe('pendingDice');
+    expect(pending.state.pendingDice).toEqual({
+      kind: 'defenseDuel',
+      passiveId: 'sentry-strength-of-suns',
+      defenderSeat: 2,
+      attackerSeat: 0,
+      attackerTokenId: 's0-t0',
+      victimTokenId: 's2-t0',
+      victimProgress: 32,
+      toProgress: 6,
+      defenderRoll: null,
+      attackerRoll: null,
+      queue: [],
+      capturedVictims: [],
+      mindHexSourceSeat: null,
+    });
+    // No capture/movement event yet; the stomp is paused.
+    expect(eventsOf(pending.events, 'TOKENS_CAPTURED')).toHaveLength(0);
+
+    // Defender rolls manually (5).
+    const defenderRolled = ok(
+      reduce(pending.state, { type: 'ROLL_PENDING_DICE' }, scriptedRng([5])),
+    );
+    expect(defenderRolled.state.phase).toBe('pendingDice');
+    expect(defenderRolled.state.pendingDice).toMatchObject({ defenderRoll: 5 });
+    expect(eventsOf(defenderRolled.events, 'DUEL_DIE_ROLLED')[0]).toMatchObject({
+      role: 'defender',
+      seat: 2,
+      value: 5,
+    });
+
+    // Attacker rolls manually (2) — defender wins.
+    const resolved = ok(
+      reduce(defenderRolled.state, { type: 'ROLL_PENDING_DICE' }, scriptedRng([2])),
+    );
+    expect(eventsOf(resolved.events, 'DUEL_DIE_ROLLED')[0]).toMatchObject({
+      role: 'attacker',
+      seat: 0,
+      value: 2,
+    });
+    expect(resolved.state.phase).toBe('roll');
+    expect(resolved.state.players[2]?.tokens[0]?.progress).toBe(32);
+    expect(resolved.state.players[0]?.tokens[0]?.progress).toBe(5);
+    expect(resolved.state.players[2]?.gauge).toBe(0);
+    expect(resolved.state.players[0]?.stats.captures).toBe(0);
+    expect(eventsOf(resolved.events, 'TOKENS_CAPTURED')).toHaveLength(0);
+    expect(eventsOf(resolved.events, 'GAUGE_CHANGED')).toHaveLength(0);
+    expect(eventsOf(resolved.events, 'PASSIVE_DEFENSE')[0]).toMatchObject({
       passiveId: 'sentry-strength-of-suns',
       defenderRoll: 5,
       attackerRoll: 2,
       defended: true,
       effectType: 'pushBack',
     });
-    expect(eventsOf(moved.events, 'TOKEN_PUSHED_BACK')[0]).toMatchObject({
+    expect(eventsOf(resolved.events, 'TOKEN_PUSHED_BACK')[0]).toMatchObject({
       tokenId: 's0-t0',
       fromProgress: 6,
       toProgress: 5,
@@ -726,19 +906,30 @@ describe('The Sentry skills', () => {
       setProgress(state, 0, 1, 0);
       setProgress(state, 2, 0, 32);
       const rolled = ok(reduce(state, { type: 'ROLL' }, scriptedRng([4])));
-      const moved = ok(
-        reduce(rolled.state, { type: 'MOVE_TOKEN', tokenId: 's0-t0' }, scriptedRng(rolls)),
+      const pending = ok(
+        reduce(rolled.state, { type: 'MOVE_TOKEN', tokenId: 's0-t0' }, scriptedRng([])),
       );
-      expect(moved.state.players[2]?.tokens[0]?.progress).toBe(-1);
-      expect(moved.state.players[0]?.tokens[0]?.progress).toBe(6);
-      expect(moved.state.players[2]?.gauge).toBe(1);
-      expect(eventsOf(moved.events, 'PASSIVE_DEFENSE')[0]).toMatchObject({
+      expect(pending.state.phase).toBe('pendingDice');
+      const defenderRolled = ok(
+        reduce(pending.state, { type: 'ROLL_PENDING_DICE' }, scriptedRng([rolls[0]!])),
+      );
+      const resolved = ok(
+        reduce(defenderRolled.state, { type: 'ROLL_PENDING_DICE' }, scriptedRng([rolls[1]!])),
+      );
+      expect(resolved.state.players[2]?.tokens[0]?.progress).toBe(-1);
+      expect(resolved.state.players[0]?.tokens[0]?.progress).toBe(6);
+      expect(resolved.state.players[2]?.gauge).toBe(1);
+      // A successful stomp grants an extra turn to the attacker.
+      expect(resolved.state.phase).toBe('roll');
+      expect(getActiveSeat(resolved.state)).toBe(0);
+      expect(eventsOf(resolved.events, 'EXTRA_TURN')).toHaveLength(1);
+      expect(eventsOf(resolved.events, 'PASSIVE_DEFENSE')[0]).toMatchObject({
         defended: false,
         defenderRoll: rolls[0],
         attackerRoll: rolls[1],
       });
-      expect(eventsOf(moved.events, 'TOKENS_CAPTURED')).toHaveLength(1);
-      expect(eventsOf(moved.events, 'GAUGE_CHANGED')[0]).toMatchObject({
+      expect(eventsOf(resolved.events, 'TOKENS_CAPTURED')).toHaveLength(1);
+      expect(eventsOf(resolved.events, 'GAUGE_CHANGED')[0]).toMatchObject({
         seat: 2,
         delta: 1,
       });
@@ -763,8 +954,11 @@ describe('The Sentry skills', () => {
       activeIndex: 1,
       phase: 'roll',
       dice: null,
+      diceBase: null,
       diceType: null,
+      diceBonus: null,
       rollHidden: false,
+      pendingDice: null,
     };
     const rolled = ok(reduce(doomTurn, { type: 'ROLL' }, scriptedRng([3])));
     expect(rolled.state.dice).toBe(3);
@@ -772,7 +966,9 @@ describe('The Sentry skills', () => {
     expect(rolled.state.lastRoll).toEqual({
       seat: 2,
       value: 3,
+      baseValue: 3,
       dieType: 'd6',
+      bonus: null,
       hidden: true,
     });
     expect(eventsOf(rolled.events, 'DICE_ROLLED')[0]).toMatchObject({
@@ -785,6 +981,15 @@ describe('The Sentry skills', () => {
     const moves = computeValidMoves(rolled.state, 2, 3);
     expect(moves).toHaveLength(2);
     expect(moves.find((m) => m.tokenId === 's2-t0')?.toProgress).toBe(5);
+
+    // The hidden value still moves the token normally and the next roll is visible again.
+    const moved = ok(
+      reduce(rolled.state, { type: 'MOVE_TOKEN', tokenId: 's2-t0' }, scriptedRng([])),
+    );
+    expect(moved.state.players[2]?.tokens[0]?.progress).toBe(5);
+    expect(moved.state.rollHidden).toBe(false);
+    const next = ok(reduce(moved.state, { type: 'ROLL' }, scriptedRng([4])));
+    expect(next.state.rollHidden).toBe(false);
   });
 
   it('SHADOW OF THE VOID returns one enemy token to base, gives the victim 1 Gauge, and gives The Sentry no Gauge', () => {
@@ -842,25 +1047,40 @@ describe('The Sentry skills', () => {
 });
 
 describe('Thor skills', () => {
-  it('MIGHT OF ASGARDIAN wins the D6 duel, prevents the stomp, lets both tokens share the tile, and awards no Gauge', () => {
+  it('MIGHT OF ASGARDIAN pauses the stomp, requires both players to roll manually, and lets both tokens share the tile when Thor wins', () => {
     const state = createMatch(['doom', 'thor'], 'might-win');
     setProgress(state, 0, 0, 2);
     setProgress(state, 0, 1, 0);
     setProgress(state, 2, 0, 32); // ring 6
     const rolled = ok(reduce(state, { type: 'ROLL' }, scriptedRng([4])));
-    const moved = ok(
-      reduce(rolled.state, { type: 'MOVE_TOKEN', tokenId: 's0-t0' }, scriptedRng([5, 2])),
+    const pending = ok(
+      reduce(rolled.state, { type: 'MOVE_TOKEN', tokenId: 's0-t0' }, scriptedRng([])),
     );
-    expect(moved.state.players[2]?.tokens[0]?.progress).toBe(32);
-    expect(moved.state.players[0]?.tokens[0]?.progress).toBe(6);
-    expect(moved.state.players[2]?.gauge).toBe(0);
-    expect(eventsOf(moved.events, 'TOKENS_CAPTURED')).toHaveLength(0);
-    expect(eventsOf(moved.events, 'PASSIVE_DEFENSE')[0]).toMatchObject({
+    expect(pending.state.phase).toBe('pendingDice');
+    expect(pending.state.pendingDice).toMatchObject({
+      kind: 'defenseDuel',
+      passiveId: 'thor-might-of-asgardian',
+      defenderSeat: 2,
+      attackerSeat: 0,
+    });
+    expect(eventsOf(pending.events, 'TOKENS_CAPTURED')).toHaveLength(0);
+
+    const defenderRolled = ok(
+      reduce(pending.state, { type: 'ROLL_PENDING_DICE' }, scriptedRng([5])),
+    );
+    const resolved = ok(
+      reduce(defenderRolled.state, { type: 'ROLL_PENDING_DICE' }, scriptedRng([2])),
+    );
+    expect(resolved.state.players[2]?.tokens[0]?.progress).toBe(32);
+    expect(resolved.state.players[0]?.tokens[0]?.progress).toBe(6);
+    expect(resolved.state.players[2]?.gauge).toBe(0);
+    expect(eventsOf(resolved.events, 'TOKENS_CAPTURED')).toHaveLength(0);
+    expect(eventsOf(resolved.events, 'PASSIVE_DEFENSE')[0]).toMatchObject({
       passiveId: 'thor-might-of-asgardian',
       defended: true,
       effectType: 'sharedTile',
     });
-    const protection = moved.state.statusEffects.filter(
+    const protection = resolved.state.statusEffects.filter(
       (status) => status.type === 'sharedTileProtection',
     );
     expect(protection).toHaveLength(1);
@@ -870,7 +1090,7 @@ describe('Thor skills', () => {
     });
 
     // The Thor token moves away on its turn; temporary shared protection expires.
-    const thorRoll = ok(reduce(moved.state, { type: 'ROLL' }, scriptedRng([1])));
+    const thorRoll = ok(reduce(resolved.state, { type: 'ROLL' }, scriptedRng([1])));
     const thorMove = ok(
       reduce(thorRoll.state, { type: 'MOVE_TOKEN', tokenId: 's2-t0' }, scriptedRng([])),
     );
@@ -890,13 +1110,19 @@ describe('Thor skills', () => {
       setProgress(state, 0, 1, 0);
       setProgress(state, 2, 0, 32);
       const rolled = ok(reduce(state, { type: 'ROLL' }, scriptedRng([4])));
-      const moved = ok(
-        reduce(rolled.state, { type: 'MOVE_TOKEN', tokenId: 's0-t0' }, scriptedRng(rolls)),
+      const pending = ok(
+        reduce(rolled.state, { type: 'MOVE_TOKEN', tokenId: 's0-t0' }, scriptedRng([])),
       );
-      expect(moved.state.players[2]?.tokens[0]?.progress).toBe(-1);
-      expect(moved.state.players[2]?.gauge).toBe(1);
-      expect(eventsOf(moved.events, 'PASSIVE_DEFENSE')[0]).toMatchObject({ defended: false });
-      expect(eventsOf(moved.events, 'TOKENS_CAPTURED')).toHaveLength(1);
+      const defenderRolled = ok(
+        reduce(pending.state, { type: 'ROLL_PENDING_DICE' }, scriptedRng([rolls[0]!])),
+      );
+      const resolved = ok(
+        reduce(defenderRolled.state, { type: 'ROLL_PENDING_DICE' }, scriptedRng([rolls[1]!])),
+      );
+      expect(resolved.state.players[2]?.tokens[0]?.progress).toBe(-1);
+      expect(resolved.state.players[2]?.gauge).toBe(1);
+      expect(eventsOf(resolved.events, 'PASSIVE_DEFENSE')[0]).toMatchObject({ defended: false });
+      expect(eventsOf(resolved.events, 'TOKENS_CAPTURED')).toHaveLength(1);
     }
   });
 
@@ -1035,6 +1261,51 @@ describe('Thor skills', () => {
     expect(reopened.state.pendingSkill?.rollLimit).toBe(2);
   });
 
+  it('THOU SHALT NOT PASS excludes enemy tokens still inside their base', () => {
+    const state = createMatch(['thor', 'doom'], 'thou-shalt-base');
+    state.players[0]!.gauge = 3;
+    setProgress(state, 2, 0, 10);
+    // s2-t1, s2-t2, s2-t3 remain in base (progress -1)
+    const begin = ok(
+      reduce(state, { type: 'BEGIN_SKILL', skillType: 'ultimate' }, scriptedRng([4])),
+    );
+    expect(begin.state.pendingSkill).toMatchObject({ rollLimit: 4, maxTargets: 1 });
+    const baseTarget = reduce(
+      begin.state,
+      { type: 'CONFIRM_SKILL', targetTokenIds: ['s2-t1'] },
+      scriptedRng([]),
+    );
+    expect(baseTarget.ok).toBe(false);
+    if (!baseTarget.ok) expect(baseTarget.code).toBe('INVALID_SKILL_TARGET');
+    const mixed = reduce(
+      begin.state,
+      { type: 'CONFIRM_SKILL', targetTokenIds: ['s2-t0', 's2-t1'] },
+      scriptedRng([]),
+    );
+    expect(mixed.ok).toBe(false);
+    const valid = ok(
+      reduce(begin.state, { type: 'CONFIRM_SKILL', targetTokenIds: ['s2-t0'] }, scriptedRng([])),
+    );
+    expect(valid.state.players[0]?.gauge).toBe(0);
+    expect(getTokenStatuses(valid.state, 's2-t0', 'disabledOneTurn')).toHaveLength(1);
+  });
+
+  it('THOU SHALT NOT PASS rejects duplicate targets', () => {
+    const state = createMatch(['thor', 'doom'], 'thou-shalt-dupe');
+    state.players[0]!.gauge = 3;
+    setProgress(state, 2, 0, 10);
+    setProgress(state, 2, 1, 20);
+    const begin = ok(
+      reduce(state, { type: 'BEGIN_SKILL', skillType: 'ultimate' }, scriptedRng([2])),
+    );
+    const dupe = reduce(
+      begin.state,
+      { type: 'CONFIRM_SKILL', targetTokenIds: ['s2-t0', 's2-t0'] },
+      scriptedRng([]),
+    );
+    expect(dupe.ok).toBe(false);
+  });
+
   it('THOU SHALT NOT PASS limits max targets to the available enemy tokens', () => {
     const state = createMatch(['thor', 'doom'], 'thou-shalt-few');
     state.players[0]!.gauge = 3;
@@ -1069,31 +1340,38 @@ describe('status effect combinations', () => {
     addStatusEffect(state, { type: 'twistingHex', targetSeat: 0, targetTokenId: 's0-t0', sourceSeat: 2 }, dummyEvents);
     addStatusEffect(state, { type: 'mjolnirFlight', targetSeat: 0, targetTokenId: 's0-t0', sourceSeat: 0 }, dummyEvents);
 
-    const rolled = ok(reduce(state, { type: 'ROLL' }, scriptedRng([5, 3, 2])));
+    const rolled = ok(reduce(state, { type: 'ROLL' }, scriptedRng([5, 2])));
     const diceEvent = eventsOf(rolled.events, 'DICE_ROLLED')[0]!;
     expect(diceEvent.value).toBe(5);
+    // Only the Flight of Mjolnir D3 auto-rolls with the main roll; Luck Hex stays manual.
     expect(diceEvent.modifications).toEqual([
-      { tokenId: 's0-t0', type: 'luckHex', dieType: 'd6', value: 3 },
       { tokenId: 's0-t0', type: 'mjolnirFlight', dieType: 'd3', value: 2 },
     ]);
     const moves = computeValidMoves(rolled.state, 0, 5);
-    // min(5, 3) + 2 = 5 movement, reversed
     expect(moves.find((m) => m.tokenId === 's0-t0')).toMatchObject({
       fromProgress: 20,
-      toProgress: 15,
-      path: [19, 18, 17, 16, 15],
-      reverse: true,
+      pendingLuckHex: true,
     });
     expect(moves.find((m) => m.tokenId === 's0-t1')).toMatchObject({
       fromProgress: 0,
       toProgress: 5,
     });
 
-    const moved = ok(
+    const selected = ok(
       reduce(rolled.state, { type: 'MOVE_TOKEN', tokenId: 's0-t0' }, scriptedRng([])),
     );
-    expect(moved.state.players[0]?.tokens[0]?.progress).toBe(15);
-    expect(getTokenStatuses(moved.state, 's0-t0')).toHaveLength(0);
+    expect(selected.state.phase).toBe('pendingDice');
+    const resolved = ok(
+      reduce(selected.state, { type: 'ROLL_PENDING_DICE' }, scriptedRng([3])),
+    );
+    // min(5, 3) + 2 = 5 movement, reversed
+    expect(eventsOf(resolved.events, 'LUCK_HEX_ROLLED')[0]).toMatchObject({
+      originalValue: 5,
+      additionalValue: 3,
+      movementValue: 5,
+    });
+    expect(resolved.state.players[0]?.tokens[0]?.progress).toBe(15);
+    expect(getTokenStatuses(resolved.state, 's0-t0')).toHaveLength(0);
   });
 
   it('consumes D4 Next Roll and Hidden Dice Result together when both target the same player', () => {

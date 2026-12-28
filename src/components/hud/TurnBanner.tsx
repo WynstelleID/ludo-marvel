@@ -7,6 +7,7 @@ import {
 } from '../../game/engine/selectors';
 import { useGameStore } from '../../stores/gameStore';
 import type { GameState } from '../../game/engine/types';
+import { getPendingDiceActorSeat } from '../../game/engine/types';
 import type { ActiveStep } from '../../game/presentation/timeline';
 import { useReducedMotion } from '../../hooks/useMediaQuery';
 import { FactionSigil } from '../ui/Icons';
@@ -26,7 +27,15 @@ function getPhaseHint(
     const step = activeStep.step;
     switch (step.kind) {
       case 'dice':
-        return step.skillName ? `Rolling ultimate D4…` : 'Rolling the dice…';
+        return step.skillName
+          ? `Rolling ultimate D4…`
+          : step.bonus
+            ? 'Rolling D6 + D2…'
+            : 'Rolling the dice…';
+      case 'duelDie':
+        return step.role === 'defender' ? 'Rolling defense D6…' : 'Rolling attack D6…';
+      case 'luckHexRolled':
+        return 'Luck Hex rolled';
       case 'move':
         return 'Advancing a token…';
       case 'capture':
@@ -55,6 +64,18 @@ function getPhaseHint(
         return 'Turn skipped';
     }
   }
+  if (state.phase === 'pendingDice' && state.pendingDice) {
+    const actorSeat = getPendingDiceActorSeat(state.pendingDice);
+    const actor = state.players[actorSeat];
+    const actorComputer = actor?.participantType === 'computer';
+    if (actorComputer) return 'COM is resolving the dice…';
+    if (state.pendingDice.kind === 'luckHex') {
+      return 'Luck Hex — roll the additional D6';
+    }
+    return state.pendingDice.defenderRoll === null
+      ? 'Defense duel — roll your D6'
+      : 'Defense duel — roll the attack D6';
+  }
   if (computerTurn) {
     if (state.phase === 'skillTarget') return 'COM is choosing targets…';
     if (state.phase === 'move') return 'COM is moving a token…';
@@ -73,11 +94,16 @@ function getPhaseHint(
     if (selectedTokenId) {
       return state.rollHidden ? 'Hidden dice — tap Move Token' : 'Choose a highlighted tile';
     }
-    if (state.rollHidden) return hasValidMoves ? 'Select a token to move' : 'No legal move';
+    if (state.rollHidden) return 'Hidden dice — pick a token to move';
     if (hasValidMoves) return 'Select a token to move';
-    return state.dice !== null ? `Roll ${state.dice} — no move` : 'Select a token to move';
+    if (state.dice !== null) {
+      return state.diceBonus
+        ? `Roll ${state.dice} (D6 ${state.diceBase ?? ''} + D2 ${state.diceBonus.value}) — no move`
+        : `Roll ${state.dice} — no move`;
+    }
+    return 'Select a token to move';
   }
-  if (doomPassive) return 'D8 active · Roll the dice';
+  if (doomPassive) return 'D6 + D2 active · Roll the dice';
   if (mindHexCurse) return 'D4 curse · Roll the dice';
   return 'Roll the dice';
 }
@@ -95,7 +121,12 @@ export function TurnBanner() {
   if (!player) return null;
   const displayedMoves =
     displayedState.phase === 'move' && displayedState.dice !== null
-      ? computeValidMoves(displayedState, seat, displayedState.dice)
+      ? computeValidMoves(
+          displayedState,
+          seat,
+          displayedState.dice,
+          displayedState.diceBase ?? displayedState.dice,
+        )
       : [];
 
   const faction = FACTIONS[player.factionId];

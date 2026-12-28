@@ -2,6 +2,8 @@ import { TIMINGS } from '../../config/constants';
 import type { FactionId } from '../../config/factions';
 import type { StatusEffectType } from '../status/statusConfig';
 import type {
+  DefensePassiveId,
+  DiceBonus,
   GameEvent,
   PlayerRanking,
   RollModification,
@@ -18,14 +20,36 @@ export interface DiceStep extends StepBase {
   kind: 'dice';
   seat: Seat;
   value: number;
+  baseValue: number;
   turnNumber: number;
-  dieType: 'd3' | 'd4' | 'd6' | 'd8';
+  dieType: 'd2' | 'd3' | 'd4' | 'd6';
+  bonus: DiceBonus | null;
   hidden: boolean;
   doomPassive: boolean;
   mindHexCurse: boolean;
   modifications: RollModification[];
   skillId?: string;
   skillName?: string;
+}
+
+export interface DuelDieStep extends StepBase {
+  kind: 'duelDie';
+  passiveId: DefensePassiveId;
+  role: 'defender' | 'attacker';
+  defenderSeat: Seat;
+  attackerSeat: Seat;
+  seat: Seat;
+  value: number;
+  turnNumber: number;
+}
+
+export interface LuckHexRolledStep extends StepBase {
+  kind: 'luckHexRolled';
+  seat: Seat;
+  tokenId: string;
+  originalValue: number;
+  additionalValue: number;
+  movementValue: number;
 }
 
 export interface MoveStep extends StepBase {
@@ -103,6 +127,7 @@ export interface NoticeStep extends StepBase {
   factionId?: FactionId;
   value?: number;
   hidden?: boolean;
+  extraReason?: 'six' | 'stomp';
 }
 
 export interface StatusStep extends StepBase {
@@ -150,6 +175,8 @@ export interface SkillReturnStep extends StepBase {
 
 export type PresentationStep =
   | DiceStep
+  | DuelDieStep
+  | LuckHexRolledStep
   | MoveStep
   | CaptureStep
   | FinishStep
@@ -195,12 +222,40 @@ export function expandEvents(events: GameEvent[], idPrefix = 'step'): Presentati
           duration: TIMINGS.dice,
           seat: event.seat,
           value: event.value,
+          baseValue: event.baseValue,
           turnNumber: event.turnNumber,
           dieType: event.dieType,
+          bonus: event.bonus,
           hidden: event.hidden,
           doomPassive: event.doomPassive,
           mindHexCurse: event.mindHexCurse,
           modifications: event.modifications,
+        });
+        break;
+      case 'LUCK_HEX_ROLL_REQUIRED':
+        break;
+      case 'LUCK_HEX_ROLLED':
+        push({
+          kind: 'luckHexRolled',
+          duration: TIMINGS.luckHexNotice,
+          seat: event.seat,
+          tokenId: event.tokenId,
+          originalValue: event.originalValue,
+          additionalValue: event.additionalValue,
+          movementValue: event.movementValue,
+        });
+        break;
+      case 'DUEL_DIE_ROLLED':
+        push({
+          kind: 'duelDie',
+          duration: TIMINGS.dice,
+          passiveId: event.passiveId,
+          role: event.role,
+          defenderSeat: event.defenderSeat,
+          attackerSeat: event.attackerSeat,
+          seat: event.seat,
+          value: event.value,
+          turnNumber: event.turnNumber,
         });
         break;
       case 'SKILL_DICE_ROLLED':
@@ -209,8 +264,10 @@ export function expandEvents(events: GameEvent[], idPrefix = 'step'): Presentati
           duration: TIMINGS.dice,
           seat: event.seat,
           value: event.value,
+          baseValue: event.value,
           turnNumber: event.turnNumber,
           dieType: event.dieType,
+          bonus: null,
           hidden: false,
           doomPassive: false,
           mindHexCurse: false,
@@ -387,6 +444,7 @@ export function expandEvents(events: GameEvent[], idPrefix = 'step'): Presentati
           seat: event.seat,
           value: event.value,
           hidden: event.hidden,
+          extraReason: event.reason,
         });
         break;
       case 'GAME_OVER':

@@ -1,10 +1,10 @@
 import type { DieType, Rng } from './types';
 
 export const DIE_SIDES: Record<DieType, number> = {
+  d2: 2,
   d3: 3,
   d4: 4,
   d6: 6,
-  d8: 8,
 };
 
 export function rollDie(rng: Rng, sides = 6): number {

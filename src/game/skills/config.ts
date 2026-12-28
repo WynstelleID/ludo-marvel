@@ -8,9 +8,9 @@ export const SKILL_CONFIG: Record<FactionId, Record<SkillType, SkillDefinition>>
       id: 'doom-there-is-only-doom',
       factionId: 'doom',
       name: 'THERE IS ONLY DOOM!',
-      short: 'One token out: roll D8',
+      short: 'One token out: D6 + D2',
       description:
-        'When Doom has exactly one token outside base to move, the dice changes from D6 to D8. The condition is checked at the start of the dice-roll phase.',
+        'When Doom has exactly one token outside base to move, roll a D6 and add an extra D2 to the total. The condition is checked at the start of the dice-roll phase.',
       targetingPrompt: '',
       skillType: 'passive',
       gaugeCost: 0,
@@ -93,7 +93,7 @@ export const SKILL_CONFIG: Record<FactionId, Record<SkillType, SkillDefinition>>
       name: 'LUCK HEX',
       short: 'Rival next move: smaller of 2 dice',
       description:
-        'Hex one enemy token outside base. The next time that token moves, its owner rolls an additional D6 and uses the smaller value as the movement result.',
+        'Hex one enemy token outside base. The next time that token moves, its owner must manually roll an additional D6 and uses the smaller value as the movement result.',
       targetingPrompt: 'Choose one enemy token outside base to place Luck Hex on.',
       skillType: 'active',
       gaugeCost: 1,
@@ -237,9 +237,9 @@ export const SKILL_CONFIG: Record<FactionId, Record<SkillType, SkillDefinition>>
       name: 'THOU SHALT NOT PASS!',
       short: 'Roll D4, disable up to that many rivals',
       description:
-        'Unleash the Thunder God. Roll a D4, then choose up to that many enemy tokens and disable them for their owner next turn.',
+        'Unleash the Thunder God. Roll a D4, then choose up to that many enemy tokens outside base and disable them for their owner next turn.',
       targetingPrompt:
-        'Choose up to your D4 result number of enemy tokens to disable for one turn.',
+        'Choose up to your D4 result number of enemy tokens outside base to disable for one turn.',
       skillType: 'ultimate',
       gaugeCost: 3,
       allowedPhases: ['roll'],

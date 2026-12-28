@@ -5,6 +5,7 @@ import {
   decideComputerRollAction,
 } from '../ai/computerPolicy';
 import { getActiveSeat } from '../game/engine/moves';
+import { getPendingDiceActorSeat } from '../game/engine/types';
 import { useGameStore } from '../stores/gameStore';
 import { useUiStore } from '../stores/uiStore';
 
@@ -12,6 +13,7 @@ export const COMPUTER_TURN_DELAY_MS = {
   decision: 720,
   target: 680,
   move: 680,
+  pendingDice: 720,
 } as const;
 
 export function useComputerTurn(): void {
@@ -21,6 +23,21 @@ export function useComputerTurn(): void {
   const pauseOpen = useUiStore((state) => state.pauseOpen);
   const screen = useUiStore((state) => state.screen);
   const usedSkillKeyRef = useRef<string | null>(null);
+
+  const pendingDice = displayedState?.pendingDice ?? null;
+  const pendingActorSeat = pendingDice ? getPendingDiceActorSeat(pendingDice) : null;
+  const pendingActor =
+    displayedState && pendingActorSeat !== null
+      ? (displayedState.players[pendingActorSeat] ?? null)
+      : null;
+  const pendingActorIsComputer =
+    pendingActor !== null && pendingActor.participantType === 'computer';
+  const pendingKey =
+    displayedState && pendingDice && pendingActorSeat !== null
+      ? `${displayedState.matchId}:${pendingActorSeat}:${displayedState.turnNumber}:${pendingDice.kind}:${
+          pendingDice.kind === 'defenseDuel' ? (pendingDice.defenderRoll ?? 'x') : 'x'
+        }`
+      : null;
 
   const activeSeat =
     displayedState && displayedState.phase !== 'gameOver'
@@ -36,6 +53,37 @@ export function useComputerTurn(): void {
     displayedState && activeSeat !== null
       ? `${displayedState.matchId}:${activeSeat}:${displayedState.turnNumber}`
       : null;
+
+  // Manual dice interactions (Luck Hex extra D6, Sentry/Thor defense duels) are
+  // resolved by whoever owns the pending roll — human or computer.
+  useEffect(() => {
+    if (
+      !displayedState ||
+      !pendingActorIsComputer ||
+      pendingKey === null ||
+      locked ||
+      showResults ||
+      pauseOpen ||
+      screen !== 'game' ||
+      displayedState.phase !== 'pendingDice'
+    ) {
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      if (useUiStore.getState().pauseOpen) return;
+      const store = useGameStore.getState();
+      const current = store.displayedState;
+      if (!current || store.locked || current.phase !== 'pendingDice') return;
+      store.rollPendingDice(true);
+    }, COMPUTER_TURN_DELAY_MS.pendingDice);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [displayedState, pendingActorIsComputer, pendingKey, locked, showResults, pauseOpen, screen]);
 
   useEffect(() => {
     if (
@@ -76,6 +124,9 @@ export function useComputerTurn(): void {
         return;
       }
 
+      if (current.phase === 'pendingDice') {
+        return;
+      }
       if (current.phase === 'roll') {
         const skillUsed = usedSkillKeyRef.current === turnKey;
         const decision = decideComputerRollAction(current, activeSeat, skillUsed);

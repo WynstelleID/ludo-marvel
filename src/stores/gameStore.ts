@@ -28,6 +28,7 @@ import type {
   Seat,
   TokenVictim,
 } from '../game/engine/types';
+import { getPendingDiceActorSeat } from '../game/engine/types';
 import {
   expandEvents,
   type ActiveStep,
@@ -104,6 +105,7 @@ interface GameStore {
   clearMatch: () => void;
   restartMatch: () => void;
   rollDice: (automated?: boolean) => void;
+  rollPendingDice: (automated?: boolean) => void;
   selectToken: (tokenId: string | null) => void;
   openTokenChooser: (tokenIds: string[]) => void;
   closeTokenChooser: () => void;
@@ -226,7 +228,7 @@ function describeModification(
       ? `${FACTIONS[owner.factionId].name} Token ${token.index + 1}`
       : 'a token';
   if (modification.type === 'luckHex') {
-    return `Luck Hex on ${tokenLabel}: extra D6 rolled ${modification.value} — movement uses the lower result.`;
+    return `Luck Hex on ${tokenLabel}: additional D6 rolled ${modification.value} — movement uses the lower result.`;
   }
   return `Flight of Mjolnir on ${tokenLabel}: D3 rolled ${modification.value} — added to its next move.`;
 }
@@ -292,7 +294,9 @@ function buildStepPresentation(
           makeNotification(`${name} rolls a hidden die!`, 'skill', faction),
         );
       } else {
-        const baseText = `${name} rolls D${step.dieType === 'd6' ? 6 : step.dieType.slice(1)}: ${step.value}.`;
+        const baseText = step.bonus
+          ? `${name} rolls D6 (${step.baseValue}) + D2 (${step.bonus.value}) = ${step.value}!`
+          : `${name} rolls D${step.dieType.slice(1)}: ${step.value}.`;
         const tag = step.doomPassive
           ? ' There Is Only Doom!'
           : step.mindHexCurse
@@ -317,6 +321,39 @@ function buildStepPresentation(
           }
         }
       }
+      audioManager.playDice(step.duration);
+      break;
+    }
+    case 'luckHexRolled': {
+      const faction = displayedState.players[step.seat]?.factionId ?? 'doom';
+      const name = FACTIONS[faction].name;
+      const token = findToken(displayedState, step.tokenId);
+      const owner = token ? displayedState.players[token.seat] : null;
+      const tokenLabel =
+        token && owner
+          ? `${FACTIONS[owner.factionId].name} Token ${token.index + 1}`
+          : 'the hexed token';
+      notifications.push(
+        makeNotification(
+          `${name} rolls Luck Hex D6: ${step.additionalValue} (original ${step.originalValue}) — ${tokenLabel} moves ${step.movementValue}.`,
+          'skill',
+          faction,
+        ),
+      );
+      audioManager.playDice(step.duration);
+      break;
+    }
+    case 'duelDie': {
+      const faction = displayedState.players[step.seat]?.factionId ?? 'doom';
+      const name = FACTIONS[faction].name;
+      const roleLabel = step.role === 'defender' ? 'defense' : 'attack';
+      notifications.push(
+        makeNotification(
+          `${name} rolls D6 for ${roleLabel}: ${step.value}!`,
+          'skill',
+          faction,
+        ),
+      );
       audioManager.playDice(step.duration);
       break;
     }
@@ -547,7 +584,13 @@ function buildStepPresentation(
         }
         case 'extraTurn': {
           notifications.push(
-            makeNotification(`${name} gets an extra turn.`, 'success', faction),
+            makeNotification(
+              step.extraReason === 'stomp'
+                ? `${name} stomped a rival and keeps the turn!`
+                : `${name} gets an extra turn.`,
+              'success',
+              faction,
+            ),
           );
           audioManager.playExtraTurn();
           break;
@@ -893,11 +936,32 @@ export const useGameStore = create<GameStore>((set, get) => ({
       state.pushToast('Finish or cancel skill targeting first.', 'info');
       return;
     }
+    if (state.displayedState.phase === 'pendingDice') {
+      state.pushToast('Resolve the pending dice interaction first.', 'info');
+      return;
+    }
     if (state.displayedState.phase === 'move') {
       state.pushToast('Select a token and a highlighted tile to move.', 'info');
       return;
     }
     dispatchAction({ type: 'ROLL' });
+  },
+
+  rollPendingDice: (automated = false) => {
+    const state = get();
+    const match = state.displayedState;
+    if (!match) return;
+    if (state.locked) {
+      state.pushToast('The dice is already in motion.', 'info');
+      return;
+    }
+    if (match.phase !== 'pendingDice' || !match.pendingDice) return;
+    const actorSeat = getPendingDiceActorSeat(match.pendingDice);
+    const actor = match.players[actorSeat];
+    if (!automated && actor?.participantType === 'computer') return;
+    if (automated && actor?.participantType !== 'computer') return;
+    audioManager.playClick();
+    dispatchAction({ type: 'ROLL_PENDING_DICE' });
   },
 
   selectToken: (tokenId) => {
@@ -934,9 +998,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
       state.pushToast('Roll the dice before choosing a token.', 'info');
       return;
     }
+    if (match.phase === 'pendingDice') {
+      state.pushToast('Roll the pending dice first.', 'info');
+      return;
+    }
     if (match.phase !== 'move' || match.dice === null) return;
 
-    const moves = computeValidMoves(match, seat, match.dice);
+    const moves = computeValidMoves(match, seat, match.dice, match.diceBase ?? match.dice);
     if (!moves.some((move) => move.tokenId === tokenId)) {
       state.pushToast('That token has no legal move with this roll.', 'error');
       audioManager.playInvalid();
@@ -1108,10 +1176,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
       state.pushToast('Roll the dice first.', 'info');
       return;
     }
+    if (match.phase === 'pendingDice') return;
     if (match.phase !== 'move' || match.dice === null) return;
 
     const seat = getActiveSeat(match);
-    const moves = computeValidMoves(match, seat, match.dice);
+    const moves = computeValidMoves(match, seat, match.dice, match.diceBase ?? match.dice);
     if (!moves.some((move) => move.tokenId === tokenId)) {
       state.pushToast('That token has no legal move with this roll.', 'error');
       audioManager.playInvalid();

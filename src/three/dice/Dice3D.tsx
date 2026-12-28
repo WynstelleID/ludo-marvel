@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import { useGameStore } from '../../stores/gameStore';
+import type { PresentationStep } from '../../game/presentation/timeline';
 import { createParticleTexture } from '../textures';
 
 const DIE_HALF = 0.34;
@@ -125,6 +126,91 @@ function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - t, 3);
 }
 
+interface DiceRollSpec {
+  label: string | null;
+  labelColor: string;
+  hidden: boolean;
+  faceValue: number;
+  seed: number;
+  turnNumber: number;
+  shape: 'd6' | 'd4';
+}
+
+function getDiceRollSpec(step: PresentationStep | null): DiceRollSpec | null {
+  if (!step) return null;
+  if (step.kind === 'dice') {
+    if (step.hidden) {
+      return {
+        label: '?',
+        labelColor: '#ffd35c',
+        hidden: true,
+        faceValue: 1,
+        seed: step.value,
+        turnNumber: step.turnNumber,
+        shape: 'd6',
+      };
+    }
+    const isD4 = step.dieType === 'd4' || Boolean(step.skillName);
+    if (isD4) {
+      // D4 rolls (Mind Hex curse, Thor's ultimate) use the tetrahedron die and
+      // always display their 1-4 result numerically.
+      return {
+        label: String(step.value),
+        labelColor: '#ff8da1',
+        hidden: false,
+        faceValue: step.value,
+        seed: step.value,
+        turnNumber: step.turnNumber,
+        shape: 'd4',
+      };
+    }
+    if (step.bonus) {
+      // Doom's D6 + D2: the die shows the D6 face, the overlay shows the total.
+      return {
+        label: String(step.value),
+        labelColor: '#b8ffd3',
+        hidden: false,
+        faceValue: step.baseValue,
+        seed: step.value,
+        turnNumber: step.turnNumber,
+        shape: 'd6',
+      };
+    }
+    return {
+      label: null,
+      labelColor: '#b8ffd3',
+      hidden: false,
+      faceValue: step.baseValue,
+      seed: step.value,
+      turnNumber: step.turnNumber,
+      shape: 'd6',
+    };
+  }
+  if (step.kind === 'duelDie') {
+    return {
+      label: null,
+      labelColor: '#b8ffd3',
+      hidden: false,
+      faceValue: step.value,
+      seed: step.value,
+      turnNumber: step.turnNumber,
+      shape: 'd6',
+    };
+  }
+  if (step.kind === 'luckHexRolled') {
+    return {
+      label: null,
+      labelColor: '#b8ffd3',
+      hidden: false,
+      faceValue: step.additionalValue,
+      seed: step.additionalValue,
+      turnNumber: 0,
+      shape: 'd6',
+    };
+  }
+  return null;
+}
+
 function createDieOverlayTexture(label: string, color: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -152,11 +238,15 @@ export function Dice3D() {
   const displayedState = useGameStore((state) => state.displayedState);
 
   const dieRef = useRef<THREE.Group>(null);
+  const d6BodyRef = useRef<THREE.Group>(null);
+  const d4BodyRef = useRef<THREE.Mesh>(null);
   const pipMeshRef = useRef<THREE.InstancedMesh>(null);
   const overlayRef = useRef<THREE.Sprite>(null);
   const overlayTextureRef = useRef<THREE.CanvasTexture | null>(null);
   const overlayLabelRef = useRef<string | null>(null);
   const overlayHiddenRef = useRef(false);
+  const hiddenStepIdRef = useRef<string | null>(null);
+  const shapeRef = useRef<'d6' | 'd4'>('d6');
   const currentQuatRef = useRef<THREE.Quaternion>(quaternionForValue(6));
   const animationRef = useRef<DiceAnimation | null>(null);
   const lastStepIdRef = useRef<string | null>(null);
@@ -196,6 +286,18 @@ export function Dice3D() {
     [],
   );
   const pipGeometry = useMemo(() => new THREE.SphereGeometry(0.047, 12, 10), []);
+  const d4Material = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#ff6b84',
+        metalness: 0.16,
+        roughness: 0.32,
+        emissive: '#7a1230',
+        emissiveIntensity: 0.34,
+        flatShading: true,
+      }),
+    [],
+  );
   const trayMaterial = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
@@ -276,6 +378,7 @@ export function Dice3D() {
       dieBodyMaterial.dispose();
       pipMaterial.dispose();
       pipGeometry.dispose();
+      d4Material.dispose();
       trayMaterial.dispose();
       trayDiscMaterial.dispose();
       ringCyanMaterial.dispose();
@@ -288,6 +391,7 @@ export function Dice3D() {
     dieBodyMaterial,
     pipMaterial,
     pipGeometry,
+    d4Material,
     trayMaterial,
     trayDiscMaterial,
     ringCyanMaterial,
@@ -300,6 +404,8 @@ export function Dice3D() {
     if (!die) return;
     const now = performance.now();
     const overlay = overlayRef.current;
+    const d6Body = d6BodyRef.current;
+    const d4Body = d4BodyRef.current;
 
     const matchId = displayedState?.matchId ?? 'preview';
     if (matchIdRef.current !== matchId) {
@@ -317,38 +423,51 @@ export function Dice3D() {
       currentQuatRef.current.copy(quaternionForValue(6));
     }
 
-    if (activeStep?.step.kind === 'dice') {
+    const diceRollSpec = getDiceRollSpec(activeStep?.step ?? null);
+    const currentStepId = activeStep?.step.id ?? null;
+
+    if (hiddenStepIdRef.current !== null && hiddenStepIdRef.current !== currentStepId) {
+      // The hidden-roll step has ended: restore normal dice visibility and clear
+      // the concealed "?" overlay.
+      hiddenStepIdRef.current = null;
+      overlayHiddenRef.current = false;
+      overlayLabelRef.current = null;
+    }
+
+    if (diceRollSpec && activeStep) {
+      if (diceRollSpec.hidden) hiddenStepIdRef.current = activeStep.step.id;
       if (lastStepIdRef.current !== activeStep.step.id) {
-        const step = activeStep.step;
-        lastStepIdRef.current = step.id;
-        const value = step.value;
-        const label = step.hidden ? '?' : value > 6 ? String(value) : null;
-        const overlayColor = step.hidden ? '#ffd35c' : '#b8ffd3';
-        overlayLabelRef.current = label;
-        overlayHiddenRef.current = step.hidden;
+        lastStepIdRef.current = activeStep.step.id;
+        const stepId = activeStep.step.id;
+        shapeRef.current = diceRollSpec.shape;
+        overlayLabelRef.current = diceRollSpec.label;
+        overlayHiddenRef.current = diceRollSpec.hidden;
         overlayTextureRef.current?.dispose();
         overlayTextureRef.current = null;
         overlayMaterial.map = null;
-        if (label) {
-          const texture = createDieOverlayTexture(label, overlayColor);
+        if (diceRollSpec.label) {
+          const texture = createDieOverlayTexture(
+            diceRollSpec.label,
+            diceRollSpec.labelColor,
+          );
           overlayTextureRef.current = texture;
           overlayMaterial.map = texture;
         }
         overlayMaterial.needsUpdate = true;
         if (overlay) overlay.visible = false;
-        die.visible = true;
-        const faceValue = step.hidden ? 1 : value > 6 ? 6 : value;
+        die.visible = !diceRollSpec.hidden;
+        const faceValue = diceRollSpec.hidden ? 1 : diceRollSpec.faceValue;
         const target = quaternionForValue(faceValue);
-        const seedAngle = value * 1.37 + step.turnNumber * 0.71;
+        const seedAngle = diceRollSpec.seed * 1.37 + diceRollSpec.turnNumber * 0.71;
         const axis = new THREE.Vector3(
           Math.sin(seedAngle) * 0.8 + 0.35,
           0.72,
           Math.cos(seedAngle) * 0.8 - 0.2,
         ).normalize();
         animationRef.current = {
-          stepId: step.id,
+          stepId,
           startedAt: activeStep.startedAt,
-          duration: step.duration,
+          duration: activeStep.step.duration,
           fromQuat: currentQuatRef.current.clone(),
           targetQuat: target,
           axis,
@@ -356,6 +475,9 @@ export function Dice3D() {
         };
       }
     }
+
+    if (d6Body) d6Body.visible = shapeRef.current === 'd6';
+    if (d4Body) d4Body.visible = shapeRef.current === 'd4';
 
     const animation = animationRef.current;
     if (animation) {
@@ -387,8 +509,6 @@ export function Dice3D() {
         return;
       }
 
-      if (overlay) overlay.visible = false;
-      die.visible = true;
       const t = Math.max(0, Math.min(1, rawT));
       const baseEase = easeInOutCubic(t);
       const spinRemaining = animation.turns * (1 - easeOutCubic(t));
@@ -405,6 +525,25 @@ export function Dice3D() {
         Math.sin(Math.PI * t) * 0.92 +
         Math.abs(Math.sin(t * Math.PI * 3)) * 0.28 * (1 - t);
       die.position.set(TRAY_X + driftX, REST_Y + hop, TRAY_Z + driftZ);
+
+      if (overlayHiddenRef.current) {
+        // Hidden roll: the die body never renders, only a spinning "?" marker
+        // so the value is never visible during the entire animation.
+        die.visible = false;
+        if (overlay) {
+          overlay.visible = true;
+          overlay.position.set(
+            TRAY_X + driftX,
+            REST_Y + hop + 0.34,
+            TRAY_Z + driftZ,
+          );
+          const scale = 1 + Math.sin(t * Math.PI * 6) * 0.08;
+          overlay.scale.set(0.72 * scale, 0.36 * scale, 1);
+        }
+      } else {
+        if (overlay) overlay.visible = false;
+        die.visible = true;
+      }
       return;
     }
 
@@ -472,18 +611,24 @@ export function Dice3D() {
       </group>
 
       <group ref={dieRef} position={[TRAY_X, REST_Y, TRAY_Z]}>
-        <RoundedBox
-          args={[DIE_HALF * 2, DIE_HALF * 2, DIE_HALF * 2]}
-          radius={0.07}
-          smoothness={4}
-          castShadow
-        >
-          <primitive object={dieBodyMaterial} attach="material" />
-        </RoundedBox>
-        <instancedMesh
-          ref={pipMeshRef}
-          args={[pipGeometry, pipMaterial, PIP_INSTANCES.length]}
-        />
+        <group ref={d6BodyRef}>
+          <RoundedBox
+            args={[DIE_HALF * 2, DIE_HALF * 2, DIE_HALF * 2]}
+            radius={0.07}
+            smoothness={4}
+            castShadow
+          >
+            <primitive object={dieBodyMaterial} attach="material" />
+          </RoundedBox>
+          <instancedMesh
+            ref={pipMeshRef}
+            args={[pipGeometry, pipMaterial, PIP_INSTANCES.length]}
+          />
+        </group>
+        <mesh ref={d4BodyRef} visible={false} castShadow position={[0, -0.06, 0]}>
+          <tetrahedronGeometry args={[0.42, 0]} />
+          <primitive object={d4Material} attach="material" />
+        </mesh>
       </group>
       <sprite
         ref={overlayRef}

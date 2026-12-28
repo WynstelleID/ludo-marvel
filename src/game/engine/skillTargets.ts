@@ -29,7 +29,7 @@ function tokenAllowedForSkill(
     case 'sentry-shadow-of-the-void':
       return token.progress >= 0 && token.progress < FINISH_PROGRESS;
     case 'thor-thou-shalt-not-pass':
-      return token.progress < FINISH_PROGRESS;
+      return token.progress >= 0 && token.progress < FINISH_PROGRESS;
     default:
       return token.progress >= 0 && token.progress < FINISH_PROGRESS;
   }

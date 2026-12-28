@@ -14,6 +14,7 @@ export const TIMINGS = {
   gauge: 520,
   ultimateEnd: 1400,
   passiveDefense: 1450,
+  luckHexNotice: 900,
   voidReturn: 1250,
   passiveNotice: 700,
   victory: 2200,

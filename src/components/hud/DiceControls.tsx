@@ -2,6 +2,7 @@ import { audioManager } from '../../audio/AudioManager';
 import { FACTIONS } from '../../config/factions';
 import { getActiveSeat } from '../../game/engine/moves';
 import { getNextRollDiePreview } from '../../game/engine/selectors';
+import { getPendingDiceActorSeat } from '../../game/engine/types';
 import { useGameStore } from '../../stores/gameStore';
 import { DiceFace } from '../ui/Icons';
 
@@ -15,6 +16,7 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
   const locked = useGameStore((state) => state.locked);
   const selectedTokenId = useGameStore((state) => state.selectedTokenId);
   const rollDice = useGameStore((state) => state.rollDice);
+  const rollPendingDice = useGameStore((state) => state.rollPendingDice);
 
   if (!displayedState) return null;
   const seat = getActiveSeat(displayedState);
@@ -24,18 +26,25 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
   const palette = faction.palette;
   const isComputerTurn = player.participantType === 'computer';
   const phase = displayedState.phase;
-  const upcomingPreview = phase === 'roll' ? getNextRollDiePreview(displayedState, seat) : null;
+  const upcomingPreview =
+    phase === 'roll' ? getNextRollDiePreview(displayedState, seat) : null;
+  const pendingDice = phase === 'pendingDice' ? displayedState.pendingDice : null;
+  const pendingActorSeat = pendingDice ? getPendingDiceActorSeat(pendingDice) : null;
+  const pendingActor =
+    pendingActorSeat !== null ? displayedState.players[pendingActorSeat] : null;
+  const pendingActorIsComputer = pendingActor?.participantType === 'computer';
 
   let dieValue: number | null = null;
+  let bonusValue: number | null = null;
   let caption = 'Dice';
   let statusText = `${faction.name}, roll the dice.`;
   let buttonLabel = 'Roll Dice';
   let rolling = false;
+  let dieHidden = false;
 
   if (phase === 'gameOver') {
-    dieValue = displayedState.lastRoll?.hidden
-      ? null
-      : (displayedState.lastRoll?.value ?? null);
+    dieHidden = Boolean(displayedState.lastRoll?.hidden);
+    dieValue = dieHidden ? null : (displayedState.lastRoll?.value ?? null);
     caption = 'Final roll';
     statusText = 'Match complete.';
     buttonLabel = 'Match Over';
@@ -43,48 +52,75 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
     const step = activeStep.step;
     if (step.kind === 'dice') {
       rolling = true;
-      caption = step.skillName ? 'Ultimate D4' : `D${step.dieType.slice(1)} rolling`;
+      dieHidden = step.hidden;
+      caption = step.skillName
+        ? 'Ultimate D4'
+        : step.bonus
+          ? 'D6 + D2 rolling'
+          : `D${step.dieType.slice(1)} rolling`;
       statusText = step.skillName
         ? `${faction.name} rolls D4 for ${step.skillName}…`
-        : 'Dice in motion…';
+        : step.bonus
+          ? `${faction.name} rolls D6 + D2 for There Is Only Doom!…`
+          : 'Dice in motion…';
       buttonLabel = 'Rolling…';
+    } else if (step.kind === 'duelDie') {
+      const actorFaction =
+        displayedState.players[step.seat]?.factionId ?? 'sentry';
+      const actorName = FACTIONS[actorFaction].name;
+      const roleLabel = step.role === 'defender' ? 'defense' : 'attack';
+      caption = 'Defense duel';
+      statusText = `${actorName} rolls D6 for ${roleLabel}…`;
+      buttonLabel = 'Resolving…';
+    } else if (step.kind === 'luckHexRolled') {
+      dieValue = step.movementValue;
+      caption = 'Luck Hex';
+      statusText = `Original ${step.originalValue} vs Luck Hex ${step.additionalValue} — moving ${step.movementValue}.`;
+      buttonLabel = 'Resolving…';
     } else if (step.kind === 'notice' && step.value !== undefined) {
-      dieValue = step.hidden ? null : step.value;
-      caption = step.hidden ? 'Hidden' : 'Result';
+      dieHidden = Boolean(step.hidden);
+      dieValue = dieHidden ? null : step.value;
+      caption = dieHidden ? 'Hidden' : 'Result';
+      const isStompExtra =
+        step.noticeType === 'extraTurn' && step.extraReason === 'stomp';
       statusText =
         step.noticeType === 'noMoves'
-          ? step.hidden
+          ? dieHidden
             ? `${faction.name} rolled a hidden die — no legal move.`
             : `${faction.name} rolled ${step.value} — no legal move.`
-          : step.hidden
-            ? `${faction.name} gets an extra turn.`
-            : `${faction.name} rolled ${step.value} — extra turn!`;
+          : isStompExtra
+            ? `${faction.name} stomped a rival and keeps the turn.`
+            : dieHidden
+              ? `${faction.name} gets an extra turn.`
+              : `${faction.name} rolled ${step.value} — extra turn!`;
       buttonLabel = 'Resolving…';
     } else if (step.kind === 'move') {
-      dieValue = displayedState.rollHidden
+      dieHidden = displayedState.rollHidden;
+      dieValue = dieHidden
         ? null
         : (displayedState.dice ?? displayedState.lastRoll?.value ?? null);
-      caption = displayedState.rollHidden ? 'Hidden' : 'Move';
+      caption = dieHidden ? 'Hidden' : 'Move';
       statusText = 'Advancing a token…';
       buttonLabel = 'Moving…';
     } else if (step.kind === 'capture') {
-      dieValue = displayedState.rollHidden
+      dieHidden = displayedState.rollHidden;
+      dieValue = dieHidden
         ? null
         : (displayedState.dice ?? displayedState.lastRoll?.value ?? null);
       caption = 'Stomp';
       statusText = 'Stomp impact!';
       buttonLabel = 'Stomping…';
     } else if (step.kind === 'finish') {
-      dieValue = displayedState.rollHidden
+      dieHidden = displayedState.rollHidden;
+      dieValue = dieHidden
         ? null
         : (displayedState.dice ?? displayedState.lastRoll?.value ?? null);
       caption = 'Finish';
       statusText = 'Token reached home!';
       buttonLabel = 'Resolving…';
     } else if (step.kind === 'skill') {
-      dieValue = displayedState.lastRoll?.hidden
-        ? null
-        : (displayedState.lastRoll?.value ?? null);
+      dieHidden = Boolean(displayedState.lastRoll?.hidden);
+      dieValue = dieHidden ? null : (displayedState.lastRoll?.value ?? null);
       caption = 'Skill';
       statusText = `${step.name} activates…`;
       buttonLabel = 'Resolving…';
@@ -121,52 +157,84 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
       statusText = step.delta > 0 ? 'Gauge gained!' : 'Gauge spent…';
       buttonLabel = 'Resolving…';
     } else if (step.kind === 'victory') {
-      dieValue = displayedState.lastRoll?.hidden
+      dieHidden = Boolean(displayedState.lastRoll?.hidden);
+      dieValue = dieHidden
         ? null
         : (displayedState.lastRoll?.value ?? displayedState.dice ?? null);
       caption = 'Final roll';
       statusText = 'Victory!';
       buttonLabel = 'Match Over';
     } else {
-      dieValue = displayedState.lastRoll?.hidden
-        ? null
-        : (displayedState.lastRoll?.value ?? null);
+      dieHidden = Boolean(displayedState.lastRoll?.hidden);
+      dieValue = dieHidden ? null : (displayedState.lastRoll?.value ?? null);
       statusText = 'Resolving…';
       buttonLabel = 'Resolving…';
     }
   } else if (phase === 'skillTarget' && displayedState.pendingSkill) {
     dieValue = displayedState.pendingSkill.rollLimit;
-    caption = displayedState.pendingSkill.rollLimit !== null ? 'D4 roll' : 'Targeting';
+    caption =
+      displayedState.pendingSkill.rollLimit !== null ? 'D4 roll' : 'Targeting';
     statusText =
       displayedState.pendingSkill.rollLimit !== null
         ? `D4 rolled ${displayedState.pendingSkill.rollLimit} — select up to ${displayedState.pendingSkill.maxTargets} target${displayedState.pendingSkill.maxTargets === 1 ? '' : 's'} in the skill panel.`
         : 'Choose skill targets, then confirm or cancel.';
     buttonLabel = 'Choose Target';
+  } else if (phase === 'pendingDice' && pendingDice) {
+    if (pendingDice.kind === 'luckHex') {
+      const actor = displayedState.players[pendingDice.seat];
+      const actorName = actor ? FACTIONS[actor.factionId].name : 'The hexed player';
+      dieHidden = displayedState.rollHidden;
+      caption = 'Luck Hex';
+      statusText = dieHidden
+        ? `${actorName}: roll the Luck Hex D6 (the original roll is hidden).`
+        : `${actorName}: roll the additional Luck Hex D6 — original roll ${displayedState.dice ?? '?'}, movement uses the lower value.`;
+      buttonLabel = 'Roll Luck Hex';
+    } else {
+      const isDefenderTurn = pendingDice.defenderRoll === null;
+      const actorSeat = isDefenderTurn
+        ? pendingDice.defenderSeat
+        : pendingDice.attackerSeat;
+      const actor = displayedState.players[actorSeat];
+      const actorName = actor ? FACTIONS[actor.factionId].name : 'Player';
+      dieValue = isDefenderTurn ? null : (pendingDice.defenderRoll ?? null);
+      caption = 'Defense duel';
+      statusText = isDefenderTurn
+        ? `${actorName} rolls D6 to defend the stomp.`
+        : `${actorName} rolls D6 to attack (defense rolled ${pendingDice.defenderRoll}).`;
+      buttonLabel = isDefenderTurn ? 'Roll Defense D6' : 'Roll Attack D6';
+    }
   } else if (displayedState.dice !== null) {
-    dieValue = displayedState.rollHidden ? null : displayedState.dice;
-    caption = displayedState.rollHidden
+    dieHidden = displayedState.rollHidden;
+    dieValue = dieHidden ? null : displayedState.dice;
+    bonusValue = dieHidden ? null : (displayedState.diceBonus?.value ?? null);
+    caption = dieHidden
       ? 'Hidden roll'
-      : `D${displayedState.diceType?.slice(1) ?? '6'} roll`;
-    statusText = displayedState.rollHidden
+      : displayedState.diceBonus
+        ? 'D6 + D2 roll'
+        : `D${displayedState.diceType?.slice(1) ?? '6'} roll`;
+    statusText = dieHidden
       ? selectedTokenId
         ? 'Hidden dice — tap Move Token to move.'
         : 'Hidden dice — pick a token to move.'
-      : selectedTokenId
-        ? `Rolled ${displayedState.dice}. Tap the highlighted tile to move.`
-        : `Rolled ${displayedState.dice}. Pick a token, then a tile.`;
+      : displayedState.diceBonus
+        ? `Rolled D6 ${displayedState.diceBase ?? ''} + D2 ${displayedState.diceBonus.value} = ${displayedState.dice}. Pick a token, then a tile.`
+        : selectedTokenId
+          ? `Rolled ${displayedState.dice}. Tap the highlighted tile to move.`
+          : `Rolled ${displayedState.dice}. Pick a token, then a tile.`;
     buttonLabel = 'Move Token';
   } else if (phase === 'roll') {
     const lastRoll = displayedState.lastRoll;
     const lastHidden = Boolean(lastRoll?.hidden);
+    dieHidden = lastHidden;
     dieValue = lastHidden ? null : (lastRoll?.value ?? null);
     caption = lastHidden
       ? 'Last roll hidden'
       : lastRoll
-        ? `Last roll · D${lastRoll.dieType.slice(1)}`
+        ? `Last roll · ${lastRoll.bonus ? 'D6 + D2' : `D${lastRoll.dieType.slice(1)}`}`
         : 'Dice';
     if (upcomingPreview?.doomPassive) {
-      caption = 'D8 active';
-      statusText = `${faction.name}: THERE IS ONLY DOOM! — one token out, roll D8.`;
+      caption = 'D6 + D2 active';
+      statusText = `${faction.name}: THERE IS ONLY DOOM! — one token out, roll D6 + D2.`;
     } else if (upcomingPreview?.mindHexCurse) {
       caption = 'D4 curse';
       statusText = `${faction.name}: Mind Hex active — this roll uses D4.`;
@@ -177,17 +245,28 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
     }
     buttonLabel = 'Roll Dice';
   } else if (phase === 'move') {
-    dieValue = displayedState.rollHidden ? null : displayedState.dice;
-    caption = displayedState.rollHidden
+    dieHidden = displayedState.rollHidden;
+    dieValue = dieHidden ? null : displayedState.dice;
+    caption = dieHidden
       ? 'Hidden roll'
-      : `D${displayedState.diceType?.slice(1) ?? '6'} roll`;
-    statusText = displayedState.rollHidden
+      : displayedState.diceBonus
+        ? 'D6 + D2 roll'
+        : `D${displayedState.diceType?.slice(1) ?? '6'} roll`;
+    statusText = dieHidden
       ? 'Hidden dice — select a token to move.'
       : 'Select a token to move.';
     buttonLabel = 'Move Token';
   }
 
-  if (isComputerTurn && !activeStep && phase !== 'gameOver') {
+  const pendingDiceInteraction =
+    !activeStep && phase === 'pendingDice' && Boolean(pendingDice);
+  const pendingDiceAwaitingComputer = pendingDiceInteraction && pendingActorIsComputer;
+
+  if (pendingDiceInteraction) {
+    if (pendingDiceAwaitingComputer) {
+      buttonLabel = 'COM Rolling';
+    }
+  } else if (isComputerTurn && !activeStep && phase !== 'gameOver') {
     buttonLabel = 'COM Turn';
     if (phase === 'skillTarget') {
       caption = 'Targeting';
@@ -195,11 +274,13 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
     } else if (phase === 'move') {
       caption = displayedState.rollHidden
         ? 'Hidden roll'
-        : `D${displayedState.diceType?.slice(1) ?? '6'} roll`;
+        : displayedState.diceBonus
+          ? 'D6 + D2 roll'
+          : `D${displayedState.diceType?.slice(1) ?? '6'} roll`;
       statusText = `${player.name} is moving a token…`;
     } else {
       caption = upcomingPreview?.doomPassive
-        ? 'D8 active'
+        ? 'D6 + D2 active'
         : upcomingPreview?.mindHexCurse
           ? 'D4 curse'
           : 'COM turn';
@@ -208,6 +289,12 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
   }
 
   const canRoll = !locked && phase === 'roll' && !activeStep && !isComputerTurn;
+  const canRollPending =
+    !locked &&
+    phase === 'pendingDice' &&
+    !activeStep &&
+    Boolean(pendingDice) &&
+    !pendingActorIsComputer;
   const canSubmitMove =
     !locked &&
     phase === 'move' &&
@@ -216,16 +303,20 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
     !isComputerTurn;
   const pickingTarget =
     !locked && phase === 'skillTarget' && !activeStep && !isComputerTurn;
-  const buttonActive = canRoll || canSubmitMove;
+  const buttonActive = canRoll || canSubmitMove || canRollPending;
   const showValue = rolling ? null : dieValue;
   const compactCaption = caption === 'Current roll' ? 'Roll' : caption;
   const indicatorActive = Boolean(
-    phase === 'roll' && upcomingPreview && upcomingPreview.dieType !== 'd6',
+    phase === 'roll' &&
+      upcomingPreview &&
+      (upcomingPreview.dieType !== 'd6' || upcomingPreview.doomPassive),
   );
   const dimmed =
     !rolling &&
     dieValue === null &&
     !indicatorActive &&
+    !dieHidden &&
+    !pendingDiceInteraction &&
     !(phase === 'move' && displayedState.rollHidden);
 
   const shortLabel =
@@ -239,37 +330,51 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
             ? 'Target'
             : buttonLabel === 'COM Turn'
               ? 'COM'
-              : caption.includes('rolling') || buttonLabel === 'Rolling…'
-                ? 'Rolling'
-                : 'Wait';
+              : buttonLabel === 'Roll Luck Hex'
+                ? 'Luck Hex'
+                : buttonLabel === 'Roll Defense D6' || buttonLabel === 'Roll Attack D6'
+                  ? 'Duel D6'
+                  : buttonLabel === 'COM Rolling'
+                    ? 'COM'
+                    : caption.includes('rolling') || buttonLabel === 'Rolling…'
+                      ? 'Rolling'
+                      : 'Wait';
 
   const compactStatusText =
-    isComputerTurn && !activeStep && phase !== 'gameOver'
-      ? phase === 'skillTarget'
-        ? 'Target'
-        : phase === 'move'
-          ? 'Moving'
-          : 'Thinking'
-      : phase === 'roll'
-        ? upcomingPreview?.doomPassive
-          ? 'D8 active'
-          : upcomingPreview?.mindHexCurse
-            ? 'D4 curse'
-            : 'Ready'
-        : phase === 'skillTarget'
+    pendingDiceInteraction
+      ? pendingDice?.kind === 'luckHex'
+        ? 'Luck Hex D6'
+        : 'Duel D6'
+      : isComputerTurn && !activeStep && phase !== 'gameOver'
+        ? phase === 'skillTarget'
           ? 'Target'
           : phase === 'move'
-            ? displayedState.rollHidden
-              ? 'Hidden'
-              : 'Move'
-            : phase === 'gameOver'
-              ? 'Done'
-              : statusText;
+            ? 'Moving'
+            : 'Thinking'
+        : phase === 'roll'
+          ? upcomingPreview?.doomPassive
+            ? 'D6 + D2'
+            : upcomingPreview?.mindHexCurse
+              ? 'D4 curse'
+              : 'Ready'
+          : phase === 'skillTarget'
+            ? 'Target'
+            : phase === 'move'
+              ? displayedState.rollHidden
+                ? 'Hidden'
+                : 'Move'
+              : phase === 'gameOver'
+                ? 'Done'
+                : statusText;
 
   const handleRoll = () => {
     void audioManager.unlock();
     if (phase === 'move') {
       useGameStore.getState().moveSelectedToken();
+      return;
+    }
+    if (phase === 'pendingDice') {
+      rollPendingDice();
       return;
     }
     rollDice();
@@ -299,7 +404,12 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-1.5">
             <span className="text-xl font-black leading-none tabular-nums text-white">
-              {rolling ? '·' : dieValue ?? (displayedState.rollHidden ? '?' : '—')}
+              {rolling ? '·' : (dieValue ?? (dieHidden ? '?' : '—'))}
+              {!rolling && bonusValue !== null ? (
+                <span className="ml-0.5 text-[10px] font-bold text-slate-300">
+                  +{bonusValue}
+                </span>
+              ) : null}
             </span>
             <span className="shrink-0 text-[8px] font-bold uppercase tracking-[0.1em] text-slate-400/80">
               {compactCaption}
@@ -313,7 +423,9 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
           type="button"
           className="btn-primary focus-ring min-w-[72px] flex-none px-3 py-2.5 text-[10px] tracking-[0.08em]"
           aria-disabled={!buttonActive}
-          disabled={isComputerTurn}
+          disabled={
+            pendingDiceInteraction ? pendingActorIsComputer : isComputerTurn
+          }
           aria-label={buttonLabel}
           onClick={handleRoll}
         >
@@ -332,28 +444,25 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
             <span
               className="rounded-md border px-1.5 py-0.5 text-[8px] font-black tracking-[0.12em]"
               style={{
-                borderColor:
-                  upcomingPreview.dieType === 'd8'
-                    ? `${palette.accent}66`
-                    : upcomingPreview.dieType === 'd4'
-                      ? 'rgba(255,93,122,.55)'
-                      : 'rgba(148,163,184,.22)',
-                color:
-                  upcomingPreview.dieType === 'd8'
-                    ? palette.accent
-                    : upcomingPreview.dieType === 'd4'
-                      ? '#ff8da1'
-                      : '#94a3b8',
-                background:
-                  upcomingPreview.dieType === 'd8'
-                    ? `${palette.primary}22`
-                    : upcomingPreview.dieType === 'd4'
-                      ? 'rgba(255,93,122,.12)'
-                      : 'transparent',
+                borderColor: upcomingPreview.doomPassive
+                  ? `${palette.accent}66`
+                  : upcomingPreview.dieType === 'd4'
+                    ? 'rgba(255,93,122,.55)'
+                    : 'rgba(148,163,184,.22)',
+                color: upcomingPreview.doomPassive
+                  ? palette.accent
+                  : upcomingPreview.dieType === 'd4'
+                    ? '#ff8da1'
+                    : '#94a3b8',
+                background: upcomingPreview.doomPassive
+                  ? `${palette.primary}22`
+                  : upcomingPreview.dieType === 'd4'
+                    ? 'rgba(255,93,122,.12)'
+                    : 'transparent',
               }}
             >
-              {upcomingPreview.dieType === 'd8'
-                ? 'D8 · There Is Only Doom'
+              {upcomingPreview.doomPassive
+                ? 'D6 + D2 · There Is Only Doom'
                 : upcomingPreview.dieType === 'd4'
                   ? 'D4 · Mind Hex'
                   : 'D6'}
@@ -376,15 +485,17 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
           >
             {canRoll
               ? 'Ready'
-              : canSubmitMove
-                ? 'Ready to move'
-                : pickingTarget
-                  ? 'Choose target'
-                  : rolling
-                    ? 'Rolling'
-                    : phase === 'move'
-                      ? 'Choose move'
-                      : 'Waiting'}
+              : canRollPending
+                ? 'Ready to roll'
+                : canSubmitMove
+                  ? 'Ready to move'
+                  : pickingTarget
+                    ? 'Choose target'
+                    : rolling
+                      ? 'Rolling'
+                      : phase === 'move'
+                        ? 'Choose move'
+                        : 'Waiting'}
           </span>
         </span>
       </div>
@@ -404,7 +515,12 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-1.5">
             <span className="text-[2rem] font-black leading-none tabular-nums text-white">
-              {rolling ? '·' : dieValue ?? (displayedState.rollHidden ? '?' : '—')}
+              {rolling ? '·' : (dieValue ?? (dieHidden ? '?' : '—'))}
+              {!rolling && bonusValue !== null ? (
+                <span className="ml-1 text-sm font-bold text-slate-300">
+                  +{bonusValue}
+                </span>
+              ) : null}
             </span>
             <span className="text-[9px] font-bold uppercase tracking-[0.16em] text-slate-400/80">
               {caption}
@@ -418,7 +534,9 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
           type="button"
           className="btn-primary focus-ring min-w-[122px] flex-none px-4 py-3 text-[11px] tracking-[0.1em]"
           aria-disabled={!buttonActive}
-          disabled={isComputerTurn}
+          disabled={
+            pendingDiceInteraction ? pendingActorIsComputer : isComputerTurn
+          }
           aria-label={buttonLabel}
           onClick={handleRoll}
         >

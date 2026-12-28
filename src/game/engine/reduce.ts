@@ -7,12 +7,14 @@ import {
 import { getSkillEffectHandler } from '../skills/effects';
 import {
   allTokensFinished,
+  buildTokenMove,
   computeRankings,
   computeValidMoves,
   findCapturableTokens,
   findToken,
   getActivePlayer,
   getActiveSeat,
+  movementDiceForToken,
 } from './moves';
 import { DIE_SIDES, rollDie } from './rng';
 import {
@@ -34,7 +36,9 @@ import {
 } from './statuses';
 import type {
   ActiveSkillType,
+  DefensePassiveId,
   DieType,
+  DiceBonus,
   EngineResult,
   GameAction,
   GameActionBeginSkill,
@@ -47,6 +51,7 @@ import type {
   Seat,
   TokenState,
   TokenVictim,
+  ValidMove,
 } from './types';
 import { errorResult } from './types';
 
@@ -94,21 +99,36 @@ function getPassedOpponents(
   return passed;
 }
 
+function resetDiceState(state: GameState): void {
+  state.dice = null;
+  state.diceBase = null;
+  state.diceType = null;
+  state.diceBonus = null;
+  state.rollHidden = false;
+  state.pendingDice = null;
+}
+
 function startNextTurn(
   state: GameState,
   events: GameEvent[],
-  rolledSix: boolean,
+  extraTurn: boolean,
+  extraValue: number,
   hiddenRoll = false,
+  extraReason: 'six' | 'stomp' = 'six',
 ): void {
   const currentSeat = getActiveSeat(state);
   state.phase = 'roll';
-  state.dice = null;
-  state.diceType = null;
-  state.rollHidden = false;
+  resetDiceState(state);
   state.pendingSkill = null;
 
-  if (rolledSix) {
-    events.push({ type: 'EXTRA_TURN', seat: currentSeat, value: 6, hidden: hiddenRoll });
+  if (extraTurn) {
+    events.push({
+      type: 'EXTRA_TURN',
+      seat: currentSeat,
+      value: extraValue,
+      hidden: hiddenRoll,
+      reason: extraReason,
+    });
     events.push({ type: 'TURN_STARTED', seat: currentSeat, isExtraTurn: true });
     return;
   }
@@ -158,8 +178,8 @@ function handleRoll(state: GameState, rng: Rng): EngineResult {
 
   const doomSolo = activePlayer.factionId === 'doom' && countTokensOutsideBase(activePlayer) === 1;
   const mindHexCurse = hasPlayerStatus(draft, seat, 'd4NextRoll');
-  const dieType: DieType = mindHexCurse ? 'd4' : doomSolo ? 'd8' : 'd6';
-  const doomPassive = !mindHexCurse && doomSolo;
+  const doomPassiveFlag = !mindHexCurse && doomSolo;
+  const dieType: DieType = mindHexCurse ? 'd4' : 'd6';
 
   if (mindHexCurse) {
     removePlayerStatuses(draft, seat, 'd4NextRoll', 'consumed', events);
@@ -169,66 +189,64 @@ function handleRoll(state: GameState, rng: Rng): EngineResult {
     removePlayerStatuses(draft, seat, 'hiddenDiceResult', 'consumed', events);
   }
 
-  const value = rollDie(rng, DIE_SIDES[dieType]);
+  const baseValue = rollDie(rng, DIE_SIDES[dieType]);
+  const bonus: DiceBonus | null = doomPassiveFlag
+    ? { dieType: 'd2', value: rollDie(rng, DIE_SIDES.d2) }
+    : null;
+  const value = baseValue + (bonus?.value ?? 0);
 
   const modifications: RollModification[] = [];
   for (const token of draftPlayer.tokens) {
     if (token.progress < 0 || token.progress >= FINISH_PROGRESS) continue;
     const tokenStatuses = getTokenStatuses(draft, token.id);
-    const luckHex = tokenStatuses.find((status) => status.type === 'luckHex');
-    if (luckHex) {
-      const extra = rollDie(rng, 6);
-      luckHex.data = { ...luckHex.data, extraRoll: extra };
-      modifications.push({
-        tokenId: token.id,
-        type: 'luckHex',
-        dieType: 'd6',
-        value: extra,
-      });
-    }
     const flight = tokenStatuses.find((status) => status.type === 'mjolnirFlight');
     if (flight) {
-      const bonus = rollDie(rng, 3);
-      flight.data = { ...flight.data, bonusRoll: bonus };
+      const flightRoll = rollDie(rng, 3);
+      flight.data = { ...flight.data, bonusRoll: flightRoll };
       modifications.push({
         tokenId: token.id,
         type: 'mjolnirFlight',
         dieType: 'd3',
-        value: bonus,
+        value: flightRoll,
       });
     }
   }
 
   draft.turnNumber += 1;
   draft.skillRollCache = {};
-  draft.lastRoll = { seat, value, dieType, hidden };
+  draft.lastRoll = { seat, value, baseValue, dieType, bonus, hidden };
   draft.dice = value;
+  draft.diceBase = baseValue;
   draft.diceType = dieType;
+  draft.diceBonus = bonus;
   draft.rollHidden = hidden;
   draft.pendingSkill = null;
+  draft.pendingDice = null;
   draft.phase = 'move';
   events.push({
     type: 'DICE_ROLLED',
     seat,
     value,
+    baseValue,
     dieType,
+    bonus,
     hidden,
-    doomPassive,
+    doomPassive: doomPassiveFlag,
     mindHexCurse,
     modifications,
     turnNumber: draft.turnNumber,
   });
 
-  const moves = computeValidMoves(draft, seat, value);
+  const moves = computeValidMoves(draft, seat, value, baseValue);
   if (moves.length === 0) {
     events.push({ type: 'NO_VALID_MOVES', seat, value, hidden });
-    startNextTurn(draft, events, value === 6, hidden);
+    startNextTurn(draft, events, baseValue === 6, baseValue === 6 ? 6 : value, hidden);
   }
 
   return { ok: true, state: draft, events };
 }
 
-function handleMoveToken(state: GameState, tokenId: string, rng: Rng): EngineResult {
+function handleMoveToken(state: GameState, tokenId: string): EngineResult {
   if (state.phase === 'gameOver') {
     return errorResult('GAME_OVER', 'The match has already finished.');
   }
@@ -247,17 +265,51 @@ function handleMoveToken(state: GameState, tokenId: string, rng: Rng): EngineRes
     return errorResult('INVALID_TOKEN', 'That token does not belong to the active player.');
   }
 
-  const moves = computeValidMoves(state, seat, state.dice);
+  const moves = computeValidMoves(state, seat, state.dice, state.diceBase ?? state.dice);
   const move = moves.find((candidate) => candidate.tokenId === tokenId);
   if (!move) {
     return errorResult('INVALID_MOVE', 'That token has no legal move with this roll.');
   }
 
-  const dice = state.dice;
-  const hiddenRoll = state.rollHidden;
   const draft = cloneState(state);
   const events: GameEvent[] = [];
-  const player = draft.players[seat]!;
+
+  if (move.pendingLuckHex) {
+    draft.phase = 'pendingDice';
+    draft.pendingSkill = null;
+    draft.pendingDice = { kind: 'luckHex', tokenId, seat };
+    events.push({
+      type: 'LUCK_HEX_ROLL_REQUIRED',
+      seat,
+      tokenId,
+      turnNumber: draft.turnNumber,
+    });
+    return { ok: true, state: draft, events };
+  }
+
+  return beginMoveResolution(draft, seat, tokenId, move, events);
+}
+
+interface MoveResolutionContext {
+  toProgress: number;
+  candidates: TokenVictim[];
+  capturedVictims: TokenVictim[];
+  mindHexSourceSeat: Seat | null;
+}
+
+function getDefensePassiveId(factionId: FactionId): DefensePassiveId | null {
+  if (factionId === 'sentry') return 'sentry-strength-of-suns';
+  if (factionId === 'thor') return 'thor-might-of-asgardian';
+  return null;
+}
+
+function beginMoveResolution(
+  draft: GameState,
+  seat: Seat,
+  tokenId: string,
+  move: ValidMove,
+  events: GameEvent[],
+): EngineResult {
   const token = findToken(draft, tokenId)!;
   const fromProgress = token.progress;
   const toProgress = move.toProgress;
@@ -293,99 +345,92 @@ function handleMoveToken(state: GameState, tokenId: string, rng: Rng): EngineRes
   }
 
   const candidates = findCapturableTokens(draft, seat, toProgress);
-  const capturedVictims: TokenVictim[] = [];
+  return continueMoveResolution(
+    draft,
+    seat,
+    tokenId,
+    {
+      toProgress,
+      candidates,
+      capturedVictims: [],
+      mindHexSourceSeat,
+    },
+    events,
+  );
+}
 
-  for (const candidate of candidates) {
+function continueMoveResolution(
+  draft: GameState,
+  seat: Seat,
+  tokenId: string,
+  ctx: MoveResolutionContext,
+  events: GameEvent[],
+): EngineResult {
+  while (ctx.candidates.length > 0) {
+    const candidate = ctx.candidates.shift()!;
     const victimToken = findToken(draft, candidate.tokenId);
     if (!victimToken || victimToken.progress < 0) continue;
     const victimPlayer = draft.players[candidate.seat];
     if (!victimPlayer) continue;
-    const victimFaction: FactionId = victimPlayer.factionId;
-
-    let defended = false;
 
     if (hasSharedTileProtection(draft, candidate.tokenId, tokenId)) {
-      defended = true;
-    } else if (victimFaction === 'sentry' || victimFaction === 'thor') {
-      const defenderRoll = rollDie(rng, 6);
-      const attackerRoll = rollDie(rng, 6);
-      const wins = defenderRoll > attackerRoll;
-      const passiveId =
-        victimFaction === 'sentry'
-          ? 'sentry-strength-of-suns'
-          : 'thor-might-of-asgardian';
-      events.push({
-        type: 'PASSIVE_DEFENSE',
+      continue;
+    }
+
+    const passiveId = getDefensePassiveId(victimPlayer.factionId);
+    if (passiveId) {
+      draft.phase = 'pendingDice';
+      draft.pendingSkill = null;
+      draft.pendingDice = {
+        kind: 'defenseDuel',
         passiveId,
         defenderSeat: candidate.seat,
         attackerSeat: seat,
-        victimTokenId: candidate.tokenId,
         attackerTokenId: tokenId,
-        defenderRoll,
-        attackerRoll,
-        defended: wins,
-        effectType: victimFaction === 'sentry' ? 'pushBack' : 'sharedTile',
-        ringIndex: getRingGlobalIndex(seat, toProgress) ?? 0,
+        victimTokenId: candidate.tokenId,
         victimProgress: candidate.fromProgress,
-      });
-
-      if (wins) {
-        defended = true;
-        if (victimFaction === 'sentry') {
-          const pushedTo = Math.max(0, toProgress - 1);
-          if (pushedTo !== toProgress) {
-            token.progress = pushedTo;
-            events.push({
-              type: 'TOKEN_PUSHED_BACK',
-              seat,
-              tokenId,
-              fromProgress: toProgress,
-              toProgress: pushedTo,
-              path: [pushedTo],
-            });
-            removeTokenStatuses(draft, tokenId, 'tokenMoved', events, [
-              'sharedTileProtection',
-            ]);
-          }
-          break;
-        }
-        addStatusEffect(
-          draft,
-          {
-            type: 'sharedTileProtection',
-            targetSeat: candidate.seat,
-            targetTokenId: candidate.tokenId,
-            secondaryTokenId: tokenId,
-            sourceSeat: candidate.seat,
-            focusTokenId: candidate.tokenId,
-            silent: true,
-          },
-          events,
-        );
-      }
+        toProgress: ctx.toProgress,
+        defenderRoll: null,
+        attackerRoll: null,
+        queue: ctx.candidates.map((item) => ({ ...item })),
+        capturedVictims: ctx.capturedVictims.map((item) => ({ ...item })),
+        mindHexSourceSeat: ctx.mindHexSourceSeat,
+      };
+      return { ok: true, state: draft, events };
     }
-
-    if (defended) continue;
 
     victimToken.progress = -1;
     removeTokenStatuses(draft, candidate.tokenId, 'captured', events);
-    capturedVictims.push(candidate);
-    if (victimFaction === 'scarlet' && mindHexSourceSeat === null) {
-      mindHexSourceSeat = candidate.seat;
+    ctx.capturedVictims.push(candidate);
+    if (victimPlayer.factionId === 'scarlet' && ctx.mindHexSourceSeat === null) {
+      ctx.mindHexSourceSeat = candidate.seat;
     }
   }
 
-  if (capturedVictims.length > 0) {
-    player.stats.captures += capturedVictims.length;
+  return finalizeMoveResolution(draft, seat, tokenId, ctx, events);
+}
+
+function finalizeMoveResolution(
+  draft: GameState,
+  seat: Seat,
+  tokenId: string,
+  ctx: MoveResolutionContext,
+  events: GameEvent[],
+): EngineResult {
+  const player = draft.players[seat]!;
+  const token = findToken(draft, tokenId)!;
+
+  if (ctx.capturedVictims.length > 0) {
+    player.stats.captures += ctx.capturedVictims.length;
     events.push({
       type: 'TOKENS_CAPTURED',
       seat,
       tokenId,
-      victims: capturedVictims,
-      ringIndex: getRingGlobalIndex(seat, toProgress)!,
+      victims: ctx.capturedVictims.map((victim) => ({ ...victim })),
+      ringIndex: getRingGlobalIndex(seat, ctx.toProgress)!,
     });
     const gaugeBySeat = new Map<Seat, number>();
-    for (const victim of capturedVictims) {
+    for (const victim of ctx.capturedVictims) {
       gaugeBySeat.set(victim.seat, (gaugeBySeat.get(victim.seat) ?? 0) + 1);
     }
     for (const [victimSeat, count] of gaugeBySeat) {
@@ -393,15 +438,18 @@ function handleMoveToken(state: GameState, tokenId: string, rng: Rng): EngineRes
     }
   }
 
-  if (mindHexSourceSeat !== null) {
-    const sourcePlayer = draft.players[mindHexSourceSeat];
-    if (sourcePlayer?.factionId === 'scarlet' && !hasPlayerStatus(draft, seat, 'd4NextRoll')) {
+  if (ctx.mindHexSourceSeat !== null) {
+    const sourcePlayer = draft.players[ctx.mindHexSourceSeat];
+    if (
+      sourcePlayer?.factionId === 'scarlet' &&
+      !hasPlayerStatus(draft, seat, 'd4NextRoll')
+    ) {
       addStatusEffect(
         draft,
         {
           type: 'd4NextRoll',
           targetSeat: seat,
-          sourceSeat: mindHexSourceSeat,
+          sourceSeat: ctx.mindHexSourceSeat,
           sourceSkillId: PASSIVE_SKILL_IDS.scarlet,
           focusTokenId: tokenId,
           silent: false,
@@ -423,9 +471,7 @@ function handleMoveToken(state: GameState, tokenId: string, rng: Rng): EngineRes
 
   if (allTokensFinished(player)) {
     draft.phase = 'gameOver';
-    draft.dice = null;
-    draft.diceType = null;
-    draft.rollHidden = false;
+    resetDiceState(draft);
     draft.winnerSeat = seat;
     draft.rankings = computeRankings(draft);
     events.push({
@@ -436,8 +482,209 @@ function handleMoveToken(state: GameState, tokenId: string, rng: Rng): EngineRes
     return { ok: true, state: draft, events };
   }
 
-  startNextTurn(draft, events, dice === 6, hiddenRoll);
+  const dice = draft.dice;
+  const hiddenRoll = draft.rollHidden;
+  const baseDie = draft.diceBase ?? dice ?? 0;
+  const rolledSix = baseDie === 6;
+  const stompExtraTurn = ctx.capturedVictims.length > 0;
+  startNextTurn(
+    draft,
+    events,
+    rolledSix || stompExtraTurn,
+    rolledSix ? 6 : (dice ?? 6),
+    hiddenRoll,
+    rolledSix ? 'six' : 'stomp',
+  );
   return { ok: true, state: draft, events };
+}
+
+function handleRollPendingDice(state: GameState, rng: Rng): EngineResult {
+  if (state.phase === 'gameOver') {
+    return errorResult('GAME_OVER', 'The match has already finished.');
+  }
+  const pending = state.pendingDice;
+  if (state.phase !== 'pendingDice' || !pending) {
+    return errorResult('NO_PENDING_DICE', 'There is no pending dice interaction.');
+  }
+
+  const draft = cloneState(state);
+  const events: GameEvent[] = [];
+  const draftPending = draft.pendingDice!;
+
+  if (draftPending.kind === 'luckHex') {
+    const { seat, tokenId } = draftPending;
+    const token = findToken(draft, tokenId);
+    if (!token) {
+      draft.phase = 'move';
+      draft.pendingDice = null;
+      return { ok: true, state: draft, events };
+    }
+
+    const additionalValue = rollDie(rng, 6);
+    const luckHex = getTokenStatuses(draft, tokenId).find(
+      (status) => status.type === 'luckHex',
+    );
+    if (luckHex) {
+      luckHex.data = { ...luckHex.data, extraRoll: additionalValue };
+    }
+
+    const rolledDice = draft.dice ?? 1;
+    const movement = movementDiceForToken(draft, token, rolledDice);
+    const canRelease = (draft.diceBase ?? rolledDice) === 6;
+    const move = buildTokenMove(token, movement.value, movement.reverse, canRelease);
+    if (!move) {
+      // The extra roll is valid but this token cannot legally use the resulting
+      // smaller value. Keep the roll so the same token cannot re-roll endlessly;
+      // the hex itself stays until the token actually moves.
+      draft.phase = 'move';
+      draft.pendingDice = null;
+      return { ok: true, state: draft, events };
+    }
+
+    events.push({
+      type: 'LUCK_HEX_ROLLED',
+      seat,
+      tokenId,
+      originalValue: rolledDice,
+      additionalValue,
+      movementValue: movement.value,
+      turnNumber: draft.turnNumber,
+    });
+    draft.pendingDice = null;
+    draft.dice = movement.value;
+    return beginMoveResolution(draft, seat, tokenId, move, events);
+  }
+
+  if (draftPending.defenderRoll === null) {
+    const value = rollDie(rng, 6);
+    draftPending.defenderRoll = value;
+    events.push({
+      type: 'DUEL_DIE_ROLLED',
+      passiveId: draftPending.passiveId,
+      role: 'defender',
+      defenderSeat: draftPending.defenderSeat,
+      attackerSeat: draftPending.attackerSeat,
+      seat: draftPending.defenderSeat,
+      value,
+      dieType: 'd6',
+      turnNumber: draft.turnNumber,
+    });
+    return { ok: true, state: draft, events };
+  }
+
+  const attackerRoll = rollDie(rng, 6);
+  events.push({
+    type: 'DUEL_DIE_ROLLED',
+    passiveId: draftPending.passiveId,
+    role: 'attacker',
+    defenderSeat: draftPending.defenderSeat,
+    attackerSeat: draftPending.attackerSeat,
+    seat: draftPending.attackerSeat,
+    value: attackerRoll,
+    dieType: 'd6',
+    turnNumber: draft.turnNumber,
+  });
+
+  const defenderRoll = draftPending.defenderRoll;
+  const defended = defenderRoll > attackerRoll;
+  const effectType =
+    draftPending.passiveId === 'sentry-strength-of-suns' ? 'pushBack' : 'sharedTile';
+
+  events.push({
+    type: 'PASSIVE_DEFENSE',
+    passiveId: draftPending.passiveId,
+    defenderSeat: draftPending.defenderSeat,
+    attackerSeat: draftPending.attackerSeat,
+    victimTokenId: draftPending.victimTokenId,
+    attackerTokenId: draftPending.attackerTokenId,
+    defenderRoll,
+    attackerRoll,
+    defended,
+    effectType,
+    ringIndex: getRingGlobalIndex(draftPending.attackerSeat, draftPending.toProgress) ?? 0,
+    victimProgress: draftPending.victimProgress,
+  });
+
+  const ctx: MoveResolutionContext = {
+    toProgress: draftPending.toProgress,
+    candidates: draftPending.queue,
+    capturedVictims: draftPending.capturedVictims,
+    mindHexSourceSeat: draftPending.mindHexSourceSeat,
+  };
+  draft.pendingDice = null;
+
+  if (defended) {
+    if (draftPending.passiveId === 'sentry-strength-of-suns') {
+      const attackerToken = findToken(draft, draftPending.attackerTokenId);
+      const pushedTo = Math.max(0, draftPending.toProgress - 1);
+      if (attackerToken && pushedTo !== draftPending.toProgress) {
+        attackerToken.progress = pushedTo;
+        events.push({
+          type: 'TOKEN_PUSHED_BACK',
+          seat: draftPending.attackerSeat,
+          tokenId: draftPending.attackerTokenId,
+          fromProgress: draftPending.toProgress,
+          toProgress: pushedTo,
+          path: [pushedTo],
+        });
+        removeTokenStatuses(draft, draftPending.attackerTokenId, 'tokenMoved', events, [
+          'sharedTileProtection',
+        ]);
+      }
+      ctx.candidates = [];
+      return finalizeMoveResolution(
+        draft,
+        draftPending.attackerSeat,
+        draftPending.attackerTokenId,
+        ctx,
+        events,
+      );
+    }
+
+    addStatusEffect(
+      draft,
+      {
+        type: 'sharedTileProtection',
+        targetSeat: draftPending.defenderSeat,
+        targetTokenId: draftPending.victimTokenId,
+        secondaryTokenId: draftPending.attackerTokenId,
+        sourceSeat: draftPending.defenderSeat,
+        focusTokenId: draftPending.victimTokenId,
+        silent: true,
+      },
+      events,
+    );
+    return continueMoveResolution(
+      draft,
+      draftPending.attackerSeat,
+      draftPending.attackerTokenId,
+      ctx,
+      events,
+    );
+  }
+
+  const victimToken = findToken(draft, draftPending.victimTokenId);
+  if (victimToken && victimToken.progress >= 0) {
+    victimToken.progress = -1;
+    removeTokenStatuses(draft, draftPending.victimTokenId, 'captured', events);
+    ctx.capturedVictims.push({
+      tokenId: draftPending.victimTokenId,
+      seat: draftPending.defenderSeat,
+      fromProgress: draftPending.victimProgress,
+    });
+    const victimPlayer = draft.players[draftPending.defenderSeat];
+    if (victimPlayer?.factionId === 'scarlet' && ctx.mindHexSourceSeat === null) {
+      ctx.mindHexSourceSeat = draftPending.defenderSeat;
+    }
+  }
+
+  return continueMoveResolution(
+    draft,
+    draftPending.attackerSeat,
+    draftPending.attackerTokenId,
+    ctx,
+    events,
+  );
 }
 
 function handleBeginSkill(
@@ -505,9 +752,7 @@ function handleBeginSkill(
   }
 
   draft.phase = 'skillTarget';
-  draft.dice = null;
-  draft.diceType = null;
-  draft.rollHidden = false;
+  resetDiceState(draft);
   draft.pendingSkill = {
     skillId: definition.id,
     skillType: action.skillType,
@@ -532,9 +777,7 @@ function handleCancelSkill(state: GameState): EngineResult {
   const draft = cloneState(state);
   draft.pendingSkill = null;
   draft.phase = 'roll';
-  draft.dice = null;
-  draft.diceType = null;
-  draft.rollHidden = false;
+  resetDiceState(draft);
   return { ok: true, state: draft, events: [] };
 }
 
@@ -643,9 +886,7 @@ function handleConfirmSkill(
   const nextState = result.state;
   nextState.pendingSkill = null;
   nextState.phase = 'roll';
-  nextState.dice = null;
-  nextState.diceType = null;
-  nextState.rollHidden = false;
+  resetDiceState(nextState);
 
   if (pending.skillType === 'ultimate') {
     events.push({
@@ -669,7 +910,9 @@ export function reduce(state: GameState, action: GameAction, rng: Rng): EngineRe
     case 'ROLL':
       return handleRoll(state, rng);
     case 'MOVE_TOKEN':
-      return handleMoveToken(state, action.tokenId, rng);
+      return handleMoveToken(state, action.tokenId);
+    case 'ROLL_PENDING_DICE':
+      return handleRollPendingDice(state, rng);
     case 'BEGIN_SKILL':
       return isActiveSkillType(action.skillType)
         ? handleBeginSkill(state, action, rng)

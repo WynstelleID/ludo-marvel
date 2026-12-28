@@ -148,7 +148,12 @@ export function chooseComputerMove(
   seat: Seat,
 ): ValidMove | null {
   if (state.dice === null) return null;
-  const moves = computeValidMoves(state, seat, state.dice);
+  const moves = computeValidMoves(
+    state,
+    seat,
+    state.dice,
+    state.diceBase ?? state.dice,
+  );
   if (moves.length === 0) return null;
   return [...moves].sort((a, b) => {
     const diff = scoreComputerMove(state, seat, b) - scoreComputerMove(state, seat, a);

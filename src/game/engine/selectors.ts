@@ -136,7 +136,12 @@ export function getPlayerEffectStatuses(
 
 export function getValidMovesForState(state: GameState): ValidMove[] {
   if (state.phase !== 'move' || state.dice === null) return [];
-  return computeValidMoves(state, getActiveSeat(state), state.dice);
+  return computeValidMoves(
+    state,
+    getActiveSeat(state),
+    state.dice,
+    state.diceBase ?? state.dice,
+  );
 }
 
 export interface RollDiePreview {
@@ -157,7 +162,7 @@ export function getNextRollDiePreview(state: GameState, seat: Seat): RollDiePrev
     return { dieType: 'd4', doomPassive: false, mindHexCurse: true };
   }
   if (doomSolo) {
-    return { dieType: 'd8', doomPassive: true, mindHexCurse: false };
+    return { dieType: 'd6', doomPassive: true, mindHexCurse: false };
   }
   return { dieType: 'd6', doomPassive: false, mindHexCurse: false };
 }

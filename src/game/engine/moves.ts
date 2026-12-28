@@ -38,6 +38,8 @@ export function getPlayer(state: GameState, seat: Seat): PlayerState | null {
 export interface TokenMovementDice {
   value: number;
   reverse: boolean;
+  luckHexPending: boolean;
+  flightBonus: number;
 }
 
 export function movementDiceForToken(
@@ -47,29 +49,87 @@ export function movementDiceForToken(
 ): TokenMovementDice {
   const statuses = getTokenStatuses(state, token.id);
   let value = rolledDice;
+  let luckHexPending = false;
   const luckHex = statuses.find((status) => status.type === 'luckHex');
-  if (luckHex?.data?.extraRoll !== undefined) {
-    value = Math.min(value, luckHex.data.extraRoll);
+  if (luckHex) {
+    if (luckHex.data?.extraRoll !== undefined) {
+      value = Math.min(value, luckHex.data.extraRoll);
+    } else {
+      luckHexPending = true;
+    }
   }
   const flight = statuses.find((status) => status.type === 'mjolnirFlight');
-  if (flight?.data?.bonusRoll !== undefined) {
-    value += flight.data.bonusRoll;
+  const flightBonus = flight?.data?.bonusRoll ?? 0;
+  if (flightBonus) {
+    value += flightBonus;
   }
   const reverse = statuses.some((status) => status.type === 'twistingHex');
-  return { value, reverse };
+  return { value, reverse, luckHexPending, flightBonus };
 }
 
 export function isTokenDisabled(state: GameState, tokenId: string): boolean {
   return hasTokenStatus(state, tokenId, 'disabledOneTurn');
 }
 
+export function buildTokenMove(
+  token: TokenState,
+  movementValue: number,
+  reverse: boolean,
+  canRelease: boolean,
+): ValidMove | null {
+  if (reverse && token.progress >= 0) {
+    const target = Math.max(0, token.progress - movementValue);
+    if (target === token.progress) return null;
+    const path: number[] = [];
+    for (let step = token.progress - 1; step >= target; step -= 1) {
+      path.push(step);
+    }
+    return {
+      tokenId: token.id,
+      fromProgress: token.progress,
+      toProgress: target,
+      path,
+      exitsBase: false,
+      reverse: true,
+    };
+  }
+
+  if (token.progress < 0) {
+    if (!canRelease) return null;
+    return {
+      tokenId: token.id,
+      fromProgress: -1,
+      toProgress: 0,
+      path: [0],
+      exitsBase: true,
+    };
+  }
+
+  const target = token.progress + movementValue;
+  if (target > FINISH_PROGRESS) return null;
+
+  const path: number[] = [];
+  for (let step = token.progress + 1; step <= target; step += 1) {
+    path.push(step);
+  }
+  return {
+    tokenId: token.id,
+    fromProgress: token.progress,
+    toProgress: target,
+    path,
+    exitsBase: false,
+  };
+}
+
 export function computeValidMoves(
   state: GameState,
   seat: Seat,
   dice: number,
+  releaseValue = dice,
 ): ValidMove[] {
   const player = state.players[seat];
   if (!player || dice < 1) return [];
+  const canRelease = releaseValue === 6;
 
   const moves: ValidMove[] = [];
   for (const token of player.tokens) {
@@ -78,53 +138,38 @@ export function computeValidMoves(
 
     const movement = movementDiceForToken(state, token, dice);
 
-    if (movement.reverse && token.progress >= 0) {
-      const target = Math.max(0, token.progress - movement.value);
-      if (target === token.progress) continue;
-      const path: number[] = [];
-      for (let step = token.progress - 1; step >= target; step -= 1) {
-        path.push(step);
+    if (movement.luckHexPending) {
+      // The Luck Hex token needs a manual additional D6 roll before its move is
+      // resolved. It is selectable when at least one possible additional result
+      // still yields a legal move.
+      const possibleValues = new Set<number>();
+      for (let extra = 1; extra <= 6; extra += 1) {
+        possibleValues.add(Math.min(dice, extra) + movement.flightBonus);
       }
-      moves.push({
-        tokenId: token.id,
-        fromProgress: token.progress,
-        toProgress: target,
-        path,
-        exitsBase: false,
-        reverse: true,
-      });
-      continue;
-    }
-
-    if (token.progress < 0) {
-      if (movement.value === 6) {
-        moves.push({
-          tokenId: token.id,
-          fromProgress: -1,
-          toProgress: 0,
-          path: [0],
-          exitsBase: true,
-        });
+      let sample: ValidMove | null = null;
+      for (const value of possibleValues) {
+        const candidate = buildTokenMove(token, value, movement.reverse, canRelease);
+        if (candidate) {
+          sample = candidate;
+          break;
+        }
+      }
+      if (sample) {
+        moves.push({ ...sample, pendingLuckHex: true });
       }
       continue;
     }
 
-    const target = token.progress + movement.value;
-    if (target > FINISH_PROGRESS) continue;
-
-    const path: number[] = [];
-    for (let step = token.progress + 1; step <= target; step += 1) {
-      path.push(step);
-    }
-    moves.push({
-      tokenId: token.id,
-      fromProgress: token.progress,
-      toProgress: target,
-      path,
-      exitsBase: false,
-    });
+    const move = buildTokenMove(token, movement.value, movement.reverse, canRelease);
+    if (move) moves.push(move);
   }
   return moves;
+}
+
+export function getValidMoves(state: GameState): ValidMove[] {
+  if (state.phase !== 'move' || state.dice === null) return [];
+  const seat = getActiveSeat(state);
+  return computeValidMoves(state, seat, state.dice, state.diceBase ?? state.dice);
 }
 
 export function findCapturableTokens(
