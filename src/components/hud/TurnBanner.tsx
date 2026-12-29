@@ -83,9 +83,10 @@ function getPhaseHint(
     if (pending.kind === 'luckHex') {
       return 'Luck Hex — roll the additional D6';
     }
+    const actorName = actor ? FACTIONS[actor.factionId].name : 'Player';
     return pending.defenderRoll === null
-      ? 'Defense duel — roll your D6'
-      : 'Defense duel — roll the attack D6';
+      ? `Defense duel — ${actorName} (defender) rolls D6`
+      : `Defense duel — ${actorName} (attacker) rolls D6`;
   }
   if (computerTurn) {
     if (state.phase === 'skillTarget') return 'COM is choosing targets…';

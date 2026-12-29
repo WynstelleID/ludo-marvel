@@ -197,6 +197,49 @@ input {
   transform: none;
 }
 
+/* Sentry / Thor defense-duel rolls are colour-coded by the player's role in the
+   duel so it is clear whose D6 is next: green for the attacking player, yellow
+   for the defending player. Works with both the full and compact roll button. */
+.btn-primary.btn-duel-attacker,
+.btn-roll-compact.btn-duel-attacker {
+  color: #ffffff;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.2), transparent 42%),
+    linear-gradient(135deg, #24b877 0%, #199a60 48%, #0f7a4a 100%);
+  border-color: rgba(150, 255, 200, 0.55);
+  box-shadow:
+    0 18px 42px rgba(28, 168, 108, 0.34),
+    0 2px 0 rgba(255, 255, 255, 0.18) inset,
+    0 -10px 24px rgba(4, 30, 18, 0.45) inset;
+}
+.btn-primary.btn-duel-attacker:hover,
+.btn-roll-compact.btn-duel-attacker:hover {
+  box-shadow:
+    0 22px 50px rgba(36, 184, 119, 0.45),
+    0 2px 0 rgba(255, 255, 255, 0.22) inset,
+    0 -10px 24px rgba(4, 30, 18, 0.38) inset;
+}
+
+.btn-primary.btn-duel-defender,
+.btn-roll-compact.btn-duel-defender {
+  color: #1c1404;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.4), transparent 42%),
+    linear-gradient(135deg, #ffd65c 0%, #f5b83d 48%, #dc9c1e 100%);
+  border-color: rgba(255, 228, 150, 0.7);
+  box-shadow:
+    0 18px 42px rgba(245, 184, 61, 0.38),
+    0 2px 0 rgba(255, 255, 255, 0.35) inset,
+    0 -10px 24px rgba(64, 40, 6, 0.4) inset;
+}
+.btn-primary.btn-duel-defender:hover,
+.btn-roll-compact.btn-duel-defender:hover {
+  box-shadow:
+    0 22px 50px rgba(245, 184, 61, 0.5),
+    0 2px 0 rgba(255, 255, 255, 0.4) inset,
+    0 -10px 24px rgba(64, 40, 6, 0.34) inset;
+}
+
 .btn-secondary {
   display: inline-flex;
   align-items: center;

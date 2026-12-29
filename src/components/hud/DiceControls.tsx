@@ -41,6 +41,9 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
   let buttonLabel = 'Roll Dice';
   let rolling = false;
   let dieHidden = false;
+  // Sentry/Thor defense duel: colour the Roll button by the current roller's role
+  // (attacker = green, defender = yellow).
+  let duelRole: 'attacker' | 'defender' | null = null;
 
   if (phase === 'gameOver') {
     dieHidden = Boolean(displayedState.lastRoll?.hidden);
@@ -84,8 +87,9 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
       const actorFaction = displayedState.players[step.seat]?.factionId ?? 'sentry';
       const actorName = FACTIONS[actorFaction].name;
       const roleLabel = step.role === 'defender' ? 'defense' : 'attack';
+      duelRole = step.role;
       caption = 'Defense duel';
-      statusText = `${actorName} rolls D6 for ${roleLabel}…`;
+      statusText = `${actorName} (${step.role}) rolls D6 for ${roleLabel}…`;
       buttonLabel = 'Resolving…';
     } else if (step.kind === 'luckHexRolled') {
       dieValue = step.movementValue;
@@ -220,11 +224,12 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
         : pendingDice.attackerSeat;
       const actor = displayedState.players[actorSeat];
       const actorName = actor ? FACTIONS[actor.factionId].name : 'Player';
+      duelRole = isDefenderTurn ? 'defender' : 'attacker';
       dieValue = isDefenderTurn ? null : (pendingDice.defenderRoll ?? null);
-      caption = 'Defense duel';
+      caption = isDefenderTurn ? 'Defense duel · Defender' : 'Defense duel · Attacker';
       statusText = isDefenderTurn
-        ? `${actorName} rolls D6 to defend the stomp.`
-        : `${actorName} rolls D6 to attack (defense rolled ${pendingDice.defenderRoll}).`;
+        ? `${actorName} (defender) rolls D6 to defend the stomp.`
+        : `${actorName} (attacker) rolls D6 to attack — defense rolled ${pendingDice.defenderRoll}.`;
       buttonLabel = isDefenderTurn ? 'Roll Defense D6' : 'Roll Attack D6';
     }
   } else if (displayedState.dice !== null) {
@@ -358,13 +363,15 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
                 ? 'D2'
                 : buttonLabel === 'Roll Luck Hex'
                   ? 'Luck Hex'
-                  : buttonLabel === 'Roll Defense D6' || buttonLabel === 'Roll Attack D6'
-                    ? 'Duel D6'
-                    : buttonLabel === 'COM Rolling'
-                      ? 'COM'
-                      : caption.includes('rolling') || buttonLabel === 'Rolling…'
-                        ? 'Rolling'
-                        : 'Wait';
+                  : buttonLabel === 'Roll Defense D6'
+                    ? 'Defend'
+                    : buttonLabel === 'Roll Attack D6'
+                      ? 'Attack'
+                      : buttonLabel === 'COM Rolling'
+                        ? 'COM'
+                        : caption.includes('rolling') || buttonLabel === 'Rolling…'
+                          ? 'Rolling'
+                          : 'Wait';
 
   const compactStatusText = pendingDiceInteraction
     ? pendingDice?.kind === 'doomBonus'
@@ -393,6 +400,13 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
             : phase === 'gameOver'
               ? 'Done'
               : statusText;
+
+  const duelColorClass =
+    duelRole === 'attacker'
+      ? 'btn-duel-attacker'
+      : duelRole === 'defender'
+        ? 'btn-duel-defender'
+        : '';
 
   const handleRoll = () => {
     void audioManager.unlock();
@@ -450,7 +464,7 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
         </div>
         <button
           type="button"
-          className="btn-roll-compact focus-ring"
+          className={`btn-roll-compact focus-ring ${duelColorClass}`.trim()}
           aria-disabled={!buttonActive}
           disabled={
             pendingDiceInteraction ? pendingActorIsComputer : isComputerTurn || locked
@@ -561,7 +575,7 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
         </div>
         <button
           type="button"
-          className="btn-primary focus-ring min-w-[122px] flex-none px-4 py-3 text-[11px] tracking-[0.1em]"
+          className={`btn-primary focus-ring min-w-[122px] flex-none px-4 py-3 text-[11px] tracking-[0.1em] ${duelColorClass}`.trim()}
           aria-disabled={!buttonActive}
           disabled={
             pendingDiceInteraction ? pendingActorIsComputer : isComputerTurn || locked
