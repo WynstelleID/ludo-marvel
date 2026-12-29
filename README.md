@@ -22,6 +22,7 @@ A local-multiplayer 3D Ludo board game for 2–4 players on one device, built wi
 - **Audio**: procedural background music and faction-specific synthesized sound effects via Web Audio, with independent music/SFX mute and volume controls. Audio unlocks on the first user gesture.
 - **PWA**: custom PNG icons, manifest, service worker precache, offline launch/play, install prompt, standalone mode, theme and loading splash.
 - **Quality scaling**: Auto/High/Low profiles adjust DPR, shadows, particle density, and ambient particles; reduced-motion preference further lowers motion/particles; timeline and audio pause when the tab is hidden.
+- **Performance**: static board and hero-token geometry is merged by material (≈700 → ≈258 draw calls per frame), transient effect lights share one persistent light (no shader recompiles), textures/materials/effect assets are cached for the session, adaptive resolution lowers the render DPR when FPS drops and recovers, and backdrop blur is dropped on coarse-pointer/low-tier devices. Re-entering the menu/cutscene or running captures, skills and ultimates no longer re-uploads GPU resources or blocks the main thread.
 
 ## Commands
 

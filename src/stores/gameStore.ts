@@ -14,10 +14,7 @@ import {
   getSkillTargetTokenIds,
   getTokenStatus,
 } from '../game/engine/selectors';
-import type {
-  MatchParticipant,
-  ParticipantSlot,
-} from '../game/setup/participants';
+import type { MatchParticipant, ParticipantSlot } from '../game/setup/participants';
 import type {
   ActiveSkillType,
   GameAction,
@@ -217,10 +214,7 @@ function factionOfSeat(state: GameState, seat: Seat | undefined): FactionId | nu
   return state.players[seat]?.factionId ?? null;
 }
 
-function describeModification(
-  state: GameState,
-  modification: RollModification,
-): string {
+function describeModification(state: GameState, modification: RollModification): string {
   const token = findToken(state, modification.tokenId);
   const owner = token ? state.players[token.seat] : null;
   const tokenLabel =
@@ -316,7 +310,9 @@ function buildStepPresentation(
         notifications.push(
           makeNotification(
             `${baseText}${tag}`,
-            step.value === 6 || step.doomPassive || step.mindHexCurse ? 'success' : 'info',
+            step.value === 6 || step.doomPassive || step.mindHexCurse
+              ? 'success'
+              : 'info',
             faction,
           ),
         );
@@ -574,8 +570,7 @@ function buildStepPresentation(
           duration: 850,
         },
       };
-      const casterFaction =
-        displayedState.players[step.seat]?.factionId ?? 'sentry';
+      const casterFaction = displayedState.players[step.seat]?.factionId ?? 'sentry';
       notifications.push(
         makeNotification(
           `${FACTIONS[casterFaction].name}'s Shadow of the Void consumes ${label} — returned to base!`,
@@ -1036,7 +1031,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     if (match.phase !== 'move' || match.dice === null) return;
 
-    const moves = computeValidMoves(match, seat, match.dice, match.diceBase ?? match.dice);
+    const moves = computeValidMoves(
+      match,
+      seat,
+      match.dice,
+      match.diceBase ?? match.dice,
+    );
     if (!moves.some((move) => move.tokenId === tokenId)) {
       state.pushToast('That token has no legal move with this roll.', 'error');
       audioManager.playInvalid();
@@ -1212,7 +1212,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (match.phase !== 'move' || match.dice === null) return;
 
     const seat = getActiveSeat(match);
-    const moves = computeValidMoves(match, seat, match.dice, match.diceBase ?? match.dice);
+    const moves = computeValidMoves(
+      match,
+      seat,
+      match.dice,
+      match.diceBase ?? match.dice,
+    );
     if (!moves.some((move) => move.tokenId === tokenId)) {
       state.pushToast('That token has no legal move with this roll.', 'error');
       audioManager.playInvalid();

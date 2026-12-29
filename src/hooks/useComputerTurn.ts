@@ -47,8 +47,7 @@ export function useComputerTurn(): void {
     displayedState && activeSeat !== null
       ? (displayedState.players[activeSeat] ?? null)
       : null;
-  const isComputer =
-    activePlayer !== null && activePlayer.participantType === 'computer';
+  const isComputer = activePlayer !== null && activePlayer.participantType === 'computer';
   const turnKey =
     displayedState && activeSeat !== null
       ? `${displayedState.matchId}:${activeSeat}:${displayedState.turnNumber}`
@@ -83,7 +82,15 @@ export function useComputerTurn(): void {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [displayedState, pendingActorIsComputer, pendingKey, locked, showResults, pauseOpen, screen]);
+  }, [
+    displayedState,
+    pendingActorIsComputer,
+    pendingKey,
+    locked,
+    showResults,
+    pauseOpen,
+    screen,
+  ]);
 
   useEffect(() => {
     if (
@@ -117,10 +124,7 @@ export function useComputerTurn(): void {
       if (!current || store.locked || current.phase === 'gameOver') return;
       const currentSeat = getActiveSeat(current);
       const currentPlayer = current.players[currentSeat];
-      if (
-        currentSeat !== activeSeat ||
-        currentPlayer?.participantType !== 'computer'
-      ) {
+      if (currentSeat !== activeSeat || currentPlayer?.participantType !== 'computer') {
         return;
       }
 
@@ -151,8 +155,7 @@ export function useComputerTurn(): void {
         for (const targetSeat of targets.targetSeats) {
           store.toggleSkillSeatTarget(targetSeat, true);
         }
-        const selectedCount =
-          targets.targetTokenIds.length + targets.targetSeats.length;
+        const selectedCount = targets.targetTokenIds.length + targets.targetSeats.length;
         if (selectedCount >= current.pendingSkill.minTargets) {
           store.confirmSkill(true);
         } else {
@@ -171,5 +174,14 @@ export function useComputerTurn(): void {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [displayedState, isComputer, activeSeat, turnKey, locked, showResults, pauseOpen, screen]);
+  }, [
+    displayedState,
+    isComputer,
+    activeSeat,
+    turnKey,
+    locked,
+    showResults,
+    pauseOpen,
+    screen,
+  ]);
 }

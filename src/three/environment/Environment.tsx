@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { FACTIONS, FACTION_ORDER } from '../../config/factions';
 import { useReducedMotion } from '../../hooks/useMediaQuery';
 import { useQualityProfile } from '../quality';
-import { createArenaTexture, createParticleTexture, createSkyTexture } from '../textures';
+import { createArenaTexture, createSkyTexture } from '../textures';
+import { getSharedParticleTexture } from '../textureCache';
 
 function createAmbientParticles(count: number): THREE.BufferGeometry {
   const positions = new Float32Array(count * 3);
@@ -47,7 +48,7 @@ export function Environment() {
 
   const skyTexture = useMemo(() => createSkyTexture(), []);
   const arenaTexture = useMemo(() => createArenaTexture(), []);
-  const particleTexture = useMemo(() => createParticleTexture(64), []);
+  const particleTexture = useMemo(() => getSharedParticleTexture(64), []);
   const particleGeometry = useMemo(
     () => createAmbientParticles(profile.ambientParticles),
     [profile.ambientParticles],
@@ -63,9 +64,9 @@ export function Environment() {
     return () => {
       skyTexture.dispose();
       arenaTexture.dispose();
-      particleTexture.dispose();
+      // particleTexture is the shared cache texture: never dispose it.
     };
-  }, [skyTexture, arenaTexture, particleTexture]);
+  }, [skyTexture, arenaTexture]);
 
   useFrame((_, delta) => {
     const sky = skyRef.current;

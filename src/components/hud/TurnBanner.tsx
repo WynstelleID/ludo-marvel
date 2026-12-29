@@ -97,13 +97,13 @@ function getPhaseHint(
     if (state.pendingSkill.rollLimit !== null) {
       return `D4 rolled ${state.pendingSkill.rollLimit} — choose up to ${state.pendingSkill.maxTargets} targets`;
     }
-    return definition
-      ? `${definition.name} — choose targets`
-      : 'Choose skill targets';
+    return definition ? `${definition.name} — choose targets` : 'Choose skill targets';
   }
   if (state.phase === 'move') {
     if (selectedTokenId) {
-      return state.rollHidden ? 'Hidden dice — tap Move Token' : 'Choose a highlighted tile';
+      return state.rollHidden
+        ? 'Hidden dice — tap Move Token'
+        : 'Choose a highlighted tile';
     }
     if (state.rollHidden) return 'Hidden dice — pick a token to move';
     if (hasValidMoves) return 'Select a token to move';
@@ -224,9 +224,7 @@ export function TurnBanner({ compact = false }: { compact?: boolean }) {
         </div>
         <div
           className={`mt-0.5 font-semibold leading-snug ${
-            compact
-              ? 'truncate text-[9px]'
-              : 'line-clamp-2 text-[10px] sm:text-[11px]'
+            compact ? 'truncate text-[9px]' : 'line-clamp-2 text-[10px] sm:text-[11px]'
           }`}
           style={{ color: palette.accent }}
         >

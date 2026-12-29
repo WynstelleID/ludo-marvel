@@ -10,11 +10,9 @@ import type { GameState } from '../../game/engine/types';
 import { useReducedMotion } from '../../hooks/useMediaQuery';
 import { useGameStore, type CutsceneState } from '../../stores/gameStore';
 import { SelectionAura } from '../effects/SelectionAura';
+import { effectLightRegistry } from '../effects/effectLightRegistry';
 import { TokenFigure } from '../tokens/TokenFigure';
-import {
-  createTokenAssets,
-  disposeTokenAssets,
-} from '../tokens/tokenAssets';
+import { createTokenAssets, type TokenAssets } from '../tokens/tokenAssets';
 
 interface CutsceneSceneProps {
   cutscene: CutsceneState;
@@ -27,6 +25,18 @@ interface TargetPoint {
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
+
+/**
+ * Token assets for the cutscene are cached for the session instead of being
+ * rebuilt and disposed per ultimate: the cutscene's hero figure shares the
+ * token asset materials, so keeping one instance avoids recompiling its
+ * shaders and re-uploading geometry on every cinematic.
+ */
+let cutsceneTokenAssets: TokenAssets | null = null;
+function getCutsceneTokenAssets(): TokenAssets {
+  if (!cutsceneTokenAssets) cutsceneTokenAssets = createTokenAssets();
+  return cutsceneTokenAssets;
+}
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
@@ -59,8 +69,7 @@ function additiveMaterial(
 
 function UltimateCutsceneScene({ cutscene, displayedState }: CutsceneSceneProps) {
   const reducedMotion = useReducedMotion();
-  const assets = useMemo(() => createTokenAssets(), []);
-  useEffect(() => () => disposeTokenAssets(assets), [assets]);
+  const assets = useMemo(() => getCutsceneTokenAssets(), []);
 
   const faction = FACTIONS[cutscene.factionId];
   const palette = faction.palette;
@@ -164,7 +173,6 @@ function UltimateCutsceneScene({ cutscene, displayedState }: CutsceneSceneProps)
 
   const heroRef = useRef<THREE.Group>(null);
   const auraRef = useRef<THREE.Group>(null);
-  const lightRef = useRef<THREE.PointLight>(null);
   const ringARef = useRef<THREE.Mesh>(null);
   const ringBRef = useRef<THREE.Mesh>(null);
   const waveRef = useRef<THREE.Mesh>(null);
@@ -175,13 +183,33 @@ function UltimateCutsceneScene({ cutscene, displayedState }: CutsceneSceneProps)
   const targetRingRefs = useRef<Array<THREE.Mesh | null>>([]);
 
   const castMs = getUltimateDuration(cutscene.factionId);
+  const lightId = `cutscene:${cutscene.id}`;
+  const lightColor = isSentry ? '#a855f7' : palette.glow;
+
+  // Drive the single shared effect light so mounting the cutscene never
+  // changes the scene light count (which would recompile all standard shaders).
+  useEffect(() => {
+    effectLightRegistry.set(lightId, {
+      intensity: 24,
+      color: lightColor,
+      position: [0, 4.2, 0],
+      distance: 26,
+    });
+    return () => effectLightRegistry.clear(lightId);
+  }, [lightId, lightColor]);
+
+  // Scratch vectors reused each frame (avoids per-frame garbage in beam updates).
+  const beamScratchRef = useRef({
+    from: new THREE.Vector3(),
+    to: new THREE.Vector3(),
+    dir: new THREE.Vector3(),
+  });
 
   useFrame(() => {
     const now = performance.now();
     const motion = reducedMotion ? 0.35 : 1;
     const elapsed = Math.max(0, now - cutscene.startedAt);
-    const castProgress =
-      cutscene.phase === 'cast' ? clamp01(elapsed / castMs) : 1;
+    const castProgress = cutscene.phase === 'cast' ? clamp01(elapsed / castMs) : 1;
     const restoreProgress =
       cutscene.phase === 'restore'
         ? clamp01((now - cutscene.phaseStartedAt) / TIMINGS.ultimateEnd)
@@ -213,10 +241,15 @@ function UltimateCutsceneScene({ cutscene, displayedState }: CutsceneSceneProps)
       auraRef.current.visible = !isSentry;
     }
 
-    if (lightRef.current) {
-      lightRef.current.intensity =
-        22 + attackImpulse * 18 + (cutscene.phase === 'restore' ? -10 * restoreProgress : 0);
-    }
+    effectLightRegistry.set(lightId, {
+      intensity:
+        22 +
+        attackImpulse * 18 +
+        (cutscene.phase === 'restore' ? -10 * restoreProgress : 0),
+      color: lightColor,
+      position: [0, 4.2, 0],
+      distance: 26,
+    });
 
     if (isSentry) {
       const voidAmount =
@@ -226,8 +259,16 @@ function UltimateCutsceneScene({ cutscene, displayedState }: CutsceneSceneProps)
       if (auraRef.current) auraRef.current.visible = voidAmount < 0.42;
       const m = assets.factions.sentry;
       m.body.color.lerpColors(sentryBaseColors.body, sentryVoidColors.body, voidAmount);
-      m.armor.color.lerpColors(sentryBaseColors.armor, sentryVoidColors.armor, voidAmount);
-      m.accent.color.lerpColors(sentryBaseColors.accent, sentryVoidColors.accent, voidAmount);
+      m.armor.color.lerpColors(
+        sentryBaseColors.armor,
+        sentryVoidColors.armor,
+        voidAmount,
+      );
+      m.accent.color.lerpColors(
+        sentryBaseColors.accent,
+        sentryVoidColors.accent,
+        voidAmount,
+      );
       m.glow.color.lerpColors(sentryBaseColors.glow, sentryVoidColors.glow, voidAmount);
       m.cape.color.lerpColors(sentryBaseColors.cape, sentryVoidColors.cape, voidAmount);
       m.skin.color.lerpColors(sentryBaseColors.skin, sentryVoidColors.skin, voidAmount);
@@ -253,7 +294,9 @@ function UltimateCutsceneScene({ cutscene, displayedState }: CutsceneSceneProps)
     }
     if (waveRef.current) {
       const waveProgress =
-        cutscene.phase === 'restore' ? clamp01(restoreProgress * 0.6) : clamp01(castProgress * 1.05);
+        cutscene.phase === 'restore'
+          ? clamp01(restoreProgress * 0.6)
+          : clamp01(castProgress * 1.05);
       waveRef.current.scale.setScalar(1.2 + easeOutCubic(waveProgress) * 5.8);
       fx.wave.opacity = Math.sin(Math.PI * clamp01(waveProgress * 1.1)) * 0.75;
       if (reducedMotion) fx.wave.opacity *= 0.6;
@@ -281,13 +324,14 @@ function UltimateCutsceneScene({ cutscene, displayedState }: CutsceneSceneProps)
         const visible = (isSentry || isThor) && beamProgress > 0.03;
         beam.visible = visible;
         if (visible) {
-          const from = new THREE.Vector3(0, isSentry ? 4.3 : 5.1, 0);
-          const to = new THREE.Vector3(point.x, 0.55, point.z);
-          const dir = to.clone().sub(from);
-          const length = Math.max(0.1, dir.length());
-          beam.position.copy(from).add(to).multiplyScalar(0.5);
+          const scratch = beamScratchRef.current;
+          scratch.from.set(0, isSentry ? 4.3 : 5.1, 0);
+          scratch.to.set(point.x, 0.55, point.z);
+          scratch.dir.copy(scratch.to).sub(scratch.from);
+          const length = Math.max(0.1, scratch.dir.length());
+          beam.position.copy(scratch.from).add(scratch.to).multiplyScalar(0.5);
           beam.scale.set(1 + beamProgress * 0.6, length, 1 + beamProgress * 0.6);
-          beam.quaternion.setFromUnitVectors(UP, dir.normalize());
+          beam.quaternion.setFromUnitVectors(UP, scratch.dir.normalize());
         }
       }
       if (orb) {
@@ -317,15 +361,6 @@ function UltimateCutsceneScene({ cutscene, displayedState }: CutsceneSceneProps)
 
   return (
     <group>
-      <pointLight
-        ref={lightRef}
-        position={[0, 4.2, 0]}
-        color={isSentry ? '#a855f7' : palette.glow}
-        intensity={24}
-        distance={26}
-        decay={2}
-      />
-
       <group ref={auraRef} position={[0, heroLift, 0]} scale={2.1}>
         <SelectionAura factionId={cutscene.factionId} assets={assets} />
       </group>
@@ -352,11 +387,7 @@ function UltimateCutsceneScene({ cutscene, displayedState }: CutsceneSceneProps)
 
       {isDoom || isScarlet || isThor ? (
         <>
-          <mesh
-            ref={ringARef}
-            position={[0, ringY, 0]}
-            rotation={[Math.PI / 2, 0, 0]}
-          >
+          <mesh ref={ringARef} position={[0, ringY, 0]} rotation={[Math.PI / 2, 0, 0]}>
             <torusGeometry args={[1.85, 0.05, 10, 72]} />
             <primitive object={fx.ringA} attach="material" />
           </mesh>
@@ -367,11 +398,7 @@ function UltimateCutsceneScene({ cutscene, displayedState }: CutsceneSceneProps)
         </>
       ) : null}
 
-      <mesh
-        ref={waveRef}
-        position={[0, 0.16, 0]}
-        rotation={[-Math.PI / 2, 0, 0]}
-      >
+      <mesh ref={waveRef} position={[0, 0.16, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.75, 1, 72]} />
         <primitive object={fx.wave} attach="material" />
       </mesh>
@@ -407,10 +434,7 @@ function UltimateCutsceneScene({ cutscene, displayedState }: CutsceneSceneProps)
               position={[point.x, 0.78, point.z]}
             >
               <sphereGeometry args={[0.78, 20, 14]} />
-              <primitive
-                object={isSentry ? fx.orbDark : fx.orbShell}
-                attach="material"
-              />
+              <primitive object={isSentry ? fx.orbDark : fx.orbShell} attach="material" />
             </mesh>
           )}
           {(isSentry || isThor) && (

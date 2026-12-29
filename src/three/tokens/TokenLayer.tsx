@@ -377,9 +377,8 @@ function Token3D({
                 key={type}
                 geometry={geometries.ringOuter}
                 material={
-                  assets.statusMaterials[
-                    type as keyof typeof assets.statusMaterials
-                  ] ?? assets.statusMaterials.sharedTileProtection
+                  assets.statusMaterials[type as keyof typeof assets.statusMaterials] ??
+                  assets.statusMaterials.sharedTileProtection
                 }
                 position={[0, 1.32 + index * 0.13, 0]}
                 scale={[0.98 - index * 0.07, 1, 0.98 - index * 0.07]}

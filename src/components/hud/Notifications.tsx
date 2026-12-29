@@ -30,7 +30,6 @@ export function Notifications() {
           return (
             <motion.div
               key={notification.id}
-              layout={!reducedMotion}
               initial={
                 reducedMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.97 }
               }

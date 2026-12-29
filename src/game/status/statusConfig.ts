@@ -46,7 +46,8 @@ export const STATUS_EFFECT_CONFIG: Record<StatusEffectType, StatusEffectDefiniti
   d4NextRoll: {
     type: 'd4NextRoll',
     name: 'D4 Next Roll',
-    description: 'The affected player uses a D4 instead of a D6 for their next eligible roll.',
+    description:
+      'The affected player uses a D4 instead of a D6 for their next eligible roll.',
     target: 'player',
     triggerEvent: 'DICE_ROLLED',
     duration: '1 eligible dice roll',
@@ -68,7 +69,8 @@ export const STATUS_EFFECT_CONFIG: Record<StatusEffectType, StatusEffectDefiniti
   luckHex: {
     type: 'luckHex',
     name: 'Luck Hex',
-    description: 'The hexed token rolls an additional D6 when it moves and uses the smaller value.',
+    description:
+      'The hexed token rolls an additional D6 when it moves and uses the smaller value.',
     target: 'token',
     triggerEvent: 'MOVE_TOKEN',
     duration: 'Until the token moves',
@@ -115,7 +117,8 @@ export const STATUS_EFFECT_CONFIG: Record<StatusEffectType, StatusEffectDefiniti
   sharedTileProtection: {
     type: 'sharedTileProtection',
     name: 'Temporary Shared Tile Protection',
-    description: 'A defending token and the enemy token that failed to stomp it safely share the tile.',
+    description:
+      'A defending token and the enemy token that failed to stomp it safely share the tile.',
     target: 'tokenPair',
     triggerEvent: 'TOKEN_MOVED',
     duration: 'While both tokens remain on the tile',
@@ -125,6 +128,8 @@ export const STATUS_EFFECT_CONFIG: Record<StatusEffectType, StatusEffectDefiniti
   },
 };
 
-export function getStatusEffectDefinition(type: StatusEffectType): StatusEffectDefinition {
+export function getStatusEffectDefinition(
+  type: StatusEffectType,
+): StatusEffectDefinition {
   return STATUS_EFFECT_CONFIG[type];
 }

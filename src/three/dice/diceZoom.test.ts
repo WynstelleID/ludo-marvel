@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  DICE_ZOOM_IN_END,
-  DICE_ZOOM_OUT_START,
-  diceZoomEnvelope,
-} from './diceZoom';
+import { DICE_ZOOM_IN_END, DICE_ZOOM_OUT_START, diceZoomEnvelope } from './diceZoom';
 
 describe('dice zoom envelope', () => {
   it('starts and ends at rest', () => {

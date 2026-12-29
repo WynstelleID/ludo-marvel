@@ -10,11 +10,7 @@ export type GamePhase = 'roll' | 'move' | 'skillTarget' | 'pendingDice' | 'gameO
 export type SkillType = 'passive' | 'active' | 'ultimate';
 export type ActiveSkillType = Exclude<SkillType, 'passive'>;
 export type SkillTargetType =
-  | 'none'
-  | 'enemyToken'
-  | 'ownToken'
-  | 'enemyPlayer'
-  | 'upToEnemyTokens';
+  'none' | 'enemyToken' | 'ownToken' | 'enemyPlayer' | 'upToEnemyTokens';
 
 export interface DiceBonus {
   dieType: 'd2';
@@ -172,9 +168,7 @@ export interface RollModification {
 
 export type GaugeReason = 'stomp' | 'shadowOfVoid' | 'activeSkill' | 'ultimateSkill';
 
-export type DefensePassiveId =
-  | 'sentry-strength-of-suns'
-  | 'thor-might-of-asgardian';
+export type DefensePassiveId = 'sentry-strength-of-suns' | 'thor-might-of-asgardian';
 
 export type GameEvent =
   | {

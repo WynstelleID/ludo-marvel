@@ -99,8 +99,7 @@ function findDuplicateStatus(
   }
   return state.statusEffects.find(
     (status) =>
-      status.type === input.type &&
-      status.targetTokenId === input.targetTokenId,
+      status.type === input.type && status.targetTokenId === input.targetTokenId,
   );
 }
 
@@ -143,10 +142,7 @@ export function addStatusEffect(
 function removeStatus(
   state: GameState,
   status: ActiveStatusEffect,
-  reason: Extract<
-    GameEvent,
-    { type: 'STATUS_REMOVED' }
-  >['reason'],
+  reason: Extract<GameEvent, { type: 'STATUS_REMOVED' }>['reason'],
   events: GameEvent[] | null,
   silent = true,
 ): void {

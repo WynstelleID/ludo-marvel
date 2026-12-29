@@ -1,9 +1,6 @@
 import { FINISH_PROGRESS, getRingGlobalIndex } from '../board/geometry';
 import type { FactionId } from '../../config/factions';
-import {
-  getSkillDefinition,
-  PASSIVE_SKILL_IDS,
-} from '../skills/config';
+import { getSkillDefinition, PASSIVE_SKILL_IDS } from '../skills/config';
 import { getSkillEffectHandler } from '../skills/effects';
 import {
   allTokensFinished,
@@ -263,7 +260,10 @@ function handleMoveToken(state: GameState, tokenId: string): EngineResult {
 
   const ownedToken = activePlayer.tokens.find((token) => token.id === tokenId);
   if (!ownedToken) {
-    return errorResult('INVALID_TOKEN', 'That token does not belong to the active player.');
+    return errorResult(
+      'INVALID_TOKEN',
+      'That token does not belong to the active player.',
+    );
   }
 
   const moves = computeValidMoves(state, seat, state.dice, state.diceBase ?? state.dice);
@@ -343,9 +343,7 @@ function beginMoveResolution(
     'twistingHex',
     'mjolnirFlight',
   ]);
-  removeTokenStatuses(draft, tokenId, 'tokenMoved', events, [
-    'sharedTileProtection',
-  ]);
+  removeTokenStatuses(draft, tokenId, 'tokenMoved', events, ['sharedTileProtection']);
 
   events.push({
     type: 'TOKEN_MOVED',
@@ -513,8 +511,7 @@ function finalizeMoveResolution(
   // After a successful Sentry/Thor passive defense, the turn must advance
   // normally: no rolled-6 or stomp extra turn may skip the opponent's next
   // turn.
-  const extraTurn =
-    (rolledSix || ctx.capturedVictims.length > 0) && !ctx.passiveDefended;
+  const extraTurn = (rolledSix || ctx.capturedVictims.length > 0) && !ctx.passiveDefended;
   const extraReason = rolledSix ? 'six' : 'stomp';
   startNextTurn(
     draft,
@@ -575,13 +572,7 @@ function handleRollPendingDice(state: GameState, rng: Rng): EngineResult {
     const moves = computeValidMoves(draft, seat, value, baseValue);
     if (moves.length === 0) {
       events.push({ type: 'NO_VALID_MOVES', seat, value, hidden });
-      startNextTurn(
-        draft,
-        events,
-        baseValue === 6,
-        baseValue === 6 ? 6 : value,
-        hidden,
-      );
+      startNextTurn(draft, events, baseValue === 6, baseValue === 6 ? 6 : value, hidden);
     }
     return { ok: true, state: draft, events };
   }
@@ -676,7 +667,8 @@ function handleRollPendingDice(state: GameState, rng: Rng): EngineResult {
     attackerRoll,
     defended,
     effectType,
-    ringIndex: getRingGlobalIndex(draftPending.attackerSeat, draftPending.toProgress) ?? 0,
+    ringIndex:
+      getRingGlobalIndex(draftPending.attackerSeat, draftPending.toProgress) ?? 0,
     victimProgress: draftPending.victimProgress,
   });
 
@@ -779,7 +771,10 @@ function handleBeginSkill(
   const definition = getSkillDefinition(player.factionId, action.skillType);
 
   if (!definition.allowedPhases.includes(state.phase)) {
-    return errorResult('SKILL_WRONG_PHASE', `${definition.name} cannot be used right now.`);
+    return errorResult(
+      'SKILL_WRONG_PHASE',
+      `${definition.name} cannot be used right now.`,
+    );
   }
   if (player.gauge < definition.gaugeCost) {
     return errorResult(
@@ -872,7 +867,10 @@ function handleConfirmSkill(
   const pending = state.pendingSkill;
   const seat = getActiveSeat(state);
   if (pending.seat !== seat) {
-    return errorResult('INVALID_ACTION', 'That skill does not belong to the active player.');
+    return errorResult(
+      'INVALID_ACTION',
+      'That skill does not belong to the active player.',
+    );
   }
   const player = state.players[seat];
   if (!player) {
@@ -954,7 +952,11 @@ function handleConfirmSkill(
   };
   const handlerValidation = handler.validate?.(handlerContext) ?? null;
   if (handlerValidation) {
-    return { ok: false, code: handlerValidation.code, message: handlerValidation.message };
+    return {
+      ok: false,
+      code: handlerValidation.code,
+      message: handlerValidation.message,
+    };
   }
   const result = handler.apply(handlerContext);
   events.push(...result.events);

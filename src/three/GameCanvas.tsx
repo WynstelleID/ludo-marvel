@@ -1,6 +1,7 @@
-import { Suspense } from 'react';
+import { Suspense, useEffect } from 'react';
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
+import { AdaptiveResolution } from './AdaptiveResolution';
 import { CameraRig } from './camera/CameraRig';
 import { Board } from './board/Board';
 import { Environment } from './environment/Environment';
@@ -8,10 +9,17 @@ import { TokenLayer } from './tokens/TokenLayer';
 import { Dice3D } from './dice/Dice3D';
 import { EffectDirector } from './effects/EffectDirector';
 import { UltimateCutscene } from './cinematics/UltimateCutscene';
+import { useReducedMotion } from '../hooks/useMediaQuery';
 import { useQualityProfile } from './quality';
 
 export function GameCanvas() {
   const profile = useQualityProfile();
+  const reducedMotion = useReducedMotion();
+
+  // Expose the active tier to CSS so low-quality mode can drop backdrop blur.
+  useEffect(() => {
+    document.documentElement.dataset.quality = profile.tier;
+  }, [profile.tier]);
 
   return (
     <div className="canvas-shell">
@@ -48,6 +56,10 @@ export function GameCanvas() {
           <EffectDirector />
           <UltimateCutscene />
           <CameraRig />
+          <AdaptiveResolution
+            maxDpr={profile.dpr}
+            enabled={profile.tier === 'high' && !reducedMotion}
+          />
         </Suspense>
       </Canvas>
     </div>

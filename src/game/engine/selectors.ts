@@ -1,10 +1,7 @@
 import { FINISH_PROGRESS, LANE_START_PROGRESS } from '../board/geometry';
 import { FACTIONS, type FactionId } from '../../config/factions';
 import { getSkillDefinition } from '../skills/config';
-import {
-  getStatusEffectDefinition,
-  type StatusEffectType,
-} from '../status/statusConfig';
+import { getStatusEffectDefinition, type StatusEffectType } from '../status/statusConfig';
 import type { ActiveSkillType, SkillDefinition } from '../skills/types';
 import {
   computeValidMoves,
@@ -14,10 +11,7 @@ import {
   progressScoreOf,
   tokenCountFinished,
 } from './moves';
-import {
-  getSkillTokenCandidates,
-  getSkillTargetCandidates,
-} from './skillTargets';
+import { getSkillTokenCandidates, getSkillTargetCandidates } from './skillTargets';
 import { getPlayerStatuses, hasPlayerStatus } from './statuses';
 import type {
   DieType,
@@ -248,11 +242,7 @@ export function getSingleAutoMove(state: GameState): ValidMove | null {
 }
 
 export type SkillUnavailableReason =
-  | 'game-over'
-  | 'not-active'
-  | 'phase'
-  | 'gauge'
-  | 'no-targets';
+  'game-over' | 'not-active' | 'phase' | 'gauge' | 'no-targets';
 
 export interface SkillAvailability {
   available: boolean;
@@ -393,8 +383,7 @@ export function getRankingsForState(state: GameState): PlayerSummary[] {
 }
 
 export type SkillTargetOptionTarget =
-  | { kind: 'token'; tokenId: string }
-  | { kind: 'player'; seat: Seat };
+  { kind: 'token'; tokenId: string } | { kind: 'player'; seat: Seat };
 
 export interface SkillTargetOption {
   target: SkillTargetOptionTarget;
@@ -480,6 +469,9 @@ export function getPendingSkillDefinition(state: GameState): SkillDefinition | n
   return getSkillDefinition(owner.factionId, state.pendingSkill.skillType);
 }
 
-export function getTokenBySkillTarget(state: GameState, tokenId: string): TokenState | null {
+export function getTokenBySkillTarget(
+  state: GameState,
+  tokenId: string,
+): TokenState | null {
   return findToken(state, tokenId);
 }

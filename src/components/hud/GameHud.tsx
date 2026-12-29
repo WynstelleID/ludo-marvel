@@ -3,12 +3,7 @@ import { useHudLayout } from '../../hooks/useHudLayout';
 import { useGameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
 import { AudioQuickControls } from '../ui/AudioQuickControls';
-import {
-  Camera3DIcon,
-  CameraResetIcon,
-  CameraTopIcon,
-  MenuIcon,
-} from '../ui/Icons';
+import { Camera3DIcon, CameraResetIcon, CameraTopIcon, MenuIcon } from '../ui/Icons';
 import { DiceControls } from './DiceControls';
 import { Notifications } from './Notifications';
 import { PlayerStrip } from './PlayerStrip';
@@ -232,10 +227,7 @@ export function GameHud() {
       <TokenChooser />
       <SkillTargetPanel />
       <UltimateOverlay />
-      <PortraitDock
-        onResetCamera={handleResetCamera}
-        onPause={handlePause}
-      />
+      <PortraitDock onResetCamera={handleResetCamera} onPause={handlePause} />
     </div>
   );
 }

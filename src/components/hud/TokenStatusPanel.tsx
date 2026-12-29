@@ -29,7 +29,9 @@ function EffectBadges({
 }) {
   if (effects.length === 0) return null;
   return (
-    <div className={compact ? 'mt-1 flex flex-wrap gap-0.5' : 'mt-1 flex flex-wrap gap-1'}>
+    <div
+      className={compact ? 'mt-1 flex flex-wrap gap-0.5' : 'mt-1 flex flex-wrap gap-1'}
+    >
       {effects.map((effect) => (
         <span
           key={effect.id}

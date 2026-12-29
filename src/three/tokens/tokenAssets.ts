@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   FACTIONS,
   FACTION_ORDER,
   type FactionId,
   type FactionPalette,
 } from '../../config/factions';
-import { createParticleTexture } from '../textures';
+import { getSharedParticleTexture } from '../textureCache';
 import type { StatusEffectType } from '../../game/status/statusConfig';
 
 const TOKEN_STATUS_COLORS: Partial<Record<StatusEffectType, string>> = {
@@ -17,11 +18,7 @@ const TOKEN_STATUS_COLORS: Partial<Record<StatusEffectType, string>> = {
 };
 
 export type TokenStatusMaterialType =
-  | 'luckHex'
-  | 'twistingHex'
-  | 'stunned'
-  | 'mjolnirFlight'
-  | 'sharedTileProtection';
+  'luckHex' | 'twistingHex' | 'stunned' | 'mjolnirFlight' | 'sharedTileProtection';
 
 export interface TokenGeometries {
   base: THREE.CylinderGeometry;
@@ -66,6 +63,13 @@ export interface TokenMaterials {
   beam: THREE.MeshBasicMaterial;
 }
 
+export interface FigurePart {
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material;
+  castShadow: boolean;
+  receiveShadow: boolean;
+}
+
 export interface TokenAssets {
   geometries: TokenGeometries;
   baseMaterial: THREE.MeshStandardMaterial;
@@ -75,6 +79,294 @@ export interface TokenAssets {
   ringTargetMaterial: THREE.MeshBasicMaterial;
   ringTargetSelectedMaterial: THREE.MeshBasicMaterial;
   factions: Record<FactionId, TokenMaterials>;
+  /**
+   * Pre-merged hero figure geometry per faction, grouped by material. Each
+   * faction's ~19 individual part meshes are merged into 5-7 meshes so every
+   * token costs a handful of draw calls instead of ~20.
+   */
+  figures: Record<FactionId, FigurePart[]>;
+}
+
+interface FigurePartSpec {
+  geometry: keyof TokenGeometries;
+  material: keyof TokenMaterials | 'base';
+  position?: [number, number, number];
+  rotation?: [number, number, number];
+  scale?: [number, number, number];
+  castShadow?: boolean;
+  receiveShadow?: boolean;
+}
+
+function figurePartSpecs(factionId: FactionId): FigurePartSpec[] {
+  const isDoom = factionId === 'doom';
+  const isScarlet = factionId === 'scarlet';
+  const isThor = factionId === 'thor';
+  const isSentry = factionId === 'sentry';
+  const shoulderScale = isThor || isSentry ? 1.15 : 1;
+  const parts: FigurePartSpec[] = [
+    {
+      geometry: 'base',
+      material: 'base',
+      position: [0, 0.065, 0],
+      castShadow: true,
+      receiveShadow: true,
+    },
+    { geometry: 'baseTrim', material: 'accent', position: [0, 0.137, 0] },
+    { geometry: 'hips', material: 'body', position: [0, 0.2, 0], castShadow: true },
+    {
+      geometry: 'cape',
+      material: 'cape',
+      position: [0, 0.56, -0.035],
+      scale: [1, 1, isSentry ? 0.9 : 0.78],
+      castShadow: true,
+    },
+    { geometry: 'torso', material: 'body', position: [0, 0.5, 0], castShadow: true },
+    {
+      geometry: 'shoulder',
+      material: 'armor',
+      position: [-0.195, 0.675, 0],
+      scale: [shoulderScale, shoulderScale, shoulderScale],
+      castShadow: true,
+    },
+    {
+      geometry: 'shoulder',
+      material: 'armor',
+      position: [0.195, 0.675, 0],
+      scale: [shoulderScale, shoulderScale, shoulderScale],
+      castShadow: true,
+    },
+    {
+      geometry: 'arm',
+      material: isScarlet ? 'body' : 'armor',
+      position: [-0.255, 0.525, 0.025],
+      rotation: [0, 0, -0.16],
+      castShadow: true,
+    },
+    {
+      geometry: 'arm',
+      material: isScarlet ? 'body' : 'armor',
+      position: [0.255, 0.525, 0.025],
+      rotation: [0, 0, 0.16],
+      castShadow: true,
+    },
+    {
+      geometry: 'hand',
+      material: isScarlet ? 'skin' : 'armor',
+      position: [-0.286, 0.41, 0.04],
+      castShadow: true,
+    },
+    {
+      geometry: 'hand',
+      material: isScarlet ? 'skin' : 'armor',
+      position: [0.286, 0.41, 0.04],
+      castShadow: true,
+    },
+    {
+      geometry: 'neck',
+      material: isScarlet ? 'skin' : 'armor',
+      position: [0, 0.8, 0],
+    },
+  ];
+
+  if (isDoom) {
+    parts.push(
+      {
+        geometry: 'hood',
+        material: 'body',
+        position: [0, 0.93, -0.03],
+        scale: [1.08, 1.04, 1.08],
+        castShadow: true,
+      },
+      {
+        geometry: 'head',
+        material: 'armor',
+        position: [0, 0.925, 0.02],
+        scale: [0.94, 0.94, 0.94],
+        castShadow: true,
+      },
+      { geometry: 'hoodPeak', material: 'body', position: [0, 1.09, -0.05] },
+      {
+        geometry: 'mask',
+        material: 'armor',
+        position: [0, 0.925, 0.132],
+        castShadow: true,
+      },
+      { geometry: 'eye', material: 'glow', position: [-0.04, 0.945, 0.159] },
+      { geometry: 'eye', material: 'glow', position: [0.04, 0.945, 0.159] },
+      {
+        geometry: 'gem',
+        material: 'glow',
+        position: [0, 0.62, 0.16],
+        scale: [1, 1, 0.6],
+      },
+    );
+  }
+
+  if (isScarlet) {
+    parts.push(
+      {
+        geometry: 'head',
+        material: 'skin',
+        position: [0, 0.935, 0.02],
+        castShadow: true,
+      },
+      {
+        geometry: 'hood',
+        material: 'body',
+        position: [0, 0.965, -0.05],
+        scale: [1.08, 1.02, 1.05],
+        castShadow: true,
+      },
+      { geometry: 'crownBand', material: 'accent', position: [0, 1.075, 0] },
+      {
+        geometry: 'crownSpike',
+        material: 'accent',
+        position: [-0.115, 1.155, 0],
+        rotation: [0, 0, 0.16],
+      },
+      {
+        geometry: 'crownSpike',
+        material: 'accent',
+        position: [0, 1.17, 0],
+        scale: [1, 1.25, 1],
+      },
+      {
+        geometry: 'crownSpike',
+        material: 'accent',
+        position: [0.115, 1.155, 0],
+        rotation: [0, 0, -0.16],
+      },
+      {
+        geometry: 'gem',
+        material: 'glow',
+        position: [0, 0.63, 0.16],
+        scale: [0.85, 0.85, 0.6],
+      },
+      { geometry: 'orb', material: 'glow', position: [-0.29, 0.42, 0.08] },
+      { geometry: 'orb', material: 'glow', position: [0.29, 0.42, 0.08] },
+    );
+  }
+
+  if (isThor) {
+    parts.push(
+      {
+        geometry: 'head',
+        material: 'armor',
+        position: [0, 0.94, 0],
+        scale: [1.04, 1.02, 1.02],
+        castShadow: true,
+      },
+      { geometry: 'eye', material: 'glow', position: [-0.044, 0.952, 0.14] },
+      { geometry: 'eye', material: 'glow', position: [0.044, 0.952, 0.14] },
+      {
+        geometry: 'wing',
+        material: 'armor',
+        position: [-0.195, 1.065, -0.005],
+        rotation: [0, 0, 0.68],
+        castShadow: true,
+      },
+      {
+        geometry: 'wing',
+        material: 'armor',
+        position: [0.195, 1.065, -0.005],
+        rotation: [0, 0, -0.68],
+        castShadow: true,
+      },
+      {
+        geometry: 'gem',
+        material: 'glow',
+        position: [0, 0.62, 0.16],
+        scale: [0.9, 0.9, 0.55],
+      },
+    );
+  }
+
+  if (isSentry) {
+    parts.push(
+      {
+        geometry: 'head',
+        material: 'armor',
+        position: [0, 0.94, 0],
+        scale: [1.02, 1.0, 1.0],
+        castShadow: true,
+      },
+      { geometry: 'eye', material: 'glow', position: [-0.044, 0.955, 0.14] },
+      { geometry: 'eye', material: 'glow', position: [0.044, 0.955, 0.14] },
+      {
+        geometry: 'halo',
+        material: 'glow',
+        position: [0, 1.19, 0],
+        rotation: [0.18, 0, 0.12],
+      },
+      {
+        geometry: 'gem',
+        material: 'glow',
+        position: [0, 0.63, 0.16],
+        scale: [1, 1, 0.6],
+      },
+    );
+  }
+
+  return parts;
+}
+
+function buildFigureParts(
+  factionId: FactionId,
+  geometries: TokenGeometries,
+  baseMaterial: THREE.MeshStandardMaterial,
+  factions: Record<FactionId, TokenMaterials>,
+): FigurePart[] {
+  const materials = factions[factionId];
+  const buckets = new Map<
+    THREE.Material,
+    { geometries: THREE.BufferGeometry[]; castShadow: boolean; receiveShadow: boolean }
+  >();
+  const position = new THREE.Vector3();
+  const scale = new THREE.Vector3();
+  const euler = new THREE.Euler();
+  const quaternion = new THREE.Quaternion();
+  const matrix = new THREE.Matrix4();
+
+  for (const spec of figurePartSpecs(factionId)) {
+    const source = geometries[spec.geometry];
+    const geometry = source.index ? source.toNonIndexed() : source.clone();
+    position.fromArray(spec.position ?? [0, 0, 0]);
+    euler.fromArray(spec.rotation ?? [0, 0, 0]);
+    scale.fromArray(spec.scale ?? [1, 1, 1]);
+    quaternion.setFromEuler(euler);
+    matrix.compose(position, quaternion, scale);
+    geometry.applyMatrix4(matrix);
+
+    const material = spec.material === 'base' ? baseMaterial : materials[spec.material];
+    const bucket = buckets.get(material) ?? {
+      geometries: [],
+      castShadow: false,
+      receiveShadow: false,
+    };
+    bucket.geometries.push(geometry);
+    if (spec.castShadow) bucket.castShadow = true;
+    if (spec.receiveShadow) bucket.receiveShadow = true;
+    buckets.set(material, bucket);
+  }
+
+  const parts: FigurePart[] = [];
+  for (const [material, bucket] of buckets) {
+    const merged =
+      bucket.geometries.length === 1
+        ? bucket.geometries[0]!
+        : mergeGeometries(bucket.geometries, false);
+    if (bucket.geometries.length > 1) {
+      for (const geometry of bucket.geometries) geometry.dispose();
+    }
+    if (!merged) continue;
+    parts.push({
+      geometry: merged,
+      material,
+      castShadow: bucket.castShadow,
+      receiveShadow: bucket.receiveShadow,
+    });
+  }
+  return parts;
 }
 
 const CAPE_COLORS: Record<FactionId, string> = {
@@ -167,7 +459,7 @@ function createFactionMaterials(
 }
 
 export function createTokenAssets(): TokenAssets {
-  const glowTexture = createParticleTexture(64);
+  const glowTexture = getSharedParticleTexture(64);
   const geometries: TokenGeometries = {
     base: new THREE.CylinderGeometry(0.29, 0.33, 0.13, 24),
     baseTrim: new THREE.TorusGeometry(0.293, 0.018, 8, 28),
@@ -210,10 +502,14 @@ export function createTokenAssets(): TokenAssets {
     emissive: '#070d18',
     emissiveIntensity: 0.18,
   });
+  // Invisible raycast-only hit volume. `visible: false` makes Three skip it
+  // entirely in the render pass (no draw call, no fragment cost) while the
+  // raycaster still intersects it for pointer events.
   const hitMaterial = new THREE.MeshBasicMaterial({
     transparent: true,
     opacity: 0,
     depthWrite: false,
+    visible: false,
   });
   const statusMaterial = (color: string) =>
     new THREE.MeshBasicMaterial({
@@ -260,6 +556,11 @@ export function createTokenAssets(): TokenAssets {
     );
   }
 
+  const figures = {} as Record<FactionId, FigurePart[]>;
+  for (const factionId of FACTION_ORDER) {
+    figures[factionId] = buildFigureParts(factionId, geometries, baseMaterial, factions);
+  }
+
   return {
     geometries,
     baseMaterial,
@@ -269,6 +570,7 @@ export function createTokenAssets(): TokenAssets {
     ringTargetMaterial,
     ringTargetSelectedMaterial,
     factions,
+    figures,
   };
 }
 
@@ -301,7 +603,7 @@ export function disposeTokenAssets(assets: TokenAssets): void {
   assets.geometries.markerBeam.dispose();
   assets.baseMaterial.dispose();
   assets.hitMaterial.dispose();
-  assets.glowTexture.dispose();
+  // assets.glowTexture is the shared cache texture: never dispose it.
   for (const material of Object.values(assets.statusMaterials)) material.dispose();
   assets.ringTargetMaterial.dispose();
   assets.ringTargetSelectedMaterial.dispose();
@@ -317,5 +619,8 @@ export function disposeTokenAssets(assets: TokenAssets): void {
     faction.ringSelected.dispose();
     faction.glowPlane.dispose();
     faction.beam.dispose();
+  }
+  for (const parts of Object.values(assets.figures)) {
+    for (const part of parts) part.geometry.dispose();
   }
 }

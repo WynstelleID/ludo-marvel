@@ -15,16 +15,10 @@ import {
   getSkillTargetOptions,
   type SkillTargetOption,
 } from '../game/engine/selectors';
-import type {
-  ActiveSkillType,
-  GameState,
-  Seat,
-  ValidMove,
-} from '../game/engine/types';
+import type { ActiveSkillType, GameState, Seat, ValidMove } from '../game/engine/types';
 
 export type ComputerRollDecision =
-  | { action: 'useSkill'; skillType: ActiveSkillType }
-  | { action: 'roll' };
+  { action: 'useSkill'; skillType: ActiveSkillType } | { action: 'roll' };
 
 export function decideComputerRollAction(
   state: GameState,
@@ -99,18 +93,18 @@ export function chooseComputerSkillTargets(
       targetOptionScore(b, state, pending.seat, ownTokenTarget) -
       targetOptionScore(a, state, pending.seat, ownTokenTarget);
     if (scoreDiff !== 0) return scoreDiff;
-    return (
-      (a.target.kind === 'token' ? a.target.tokenId : `seat-${a.target.seat}`) >
+    return (a.target.kind === 'token' ? a.target.tokenId : `seat-${a.target.seat}`) >
       (b.target.kind === 'token' ? b.target.tokenId : `seat-${b.target.seat}`)
-        ? 1
-        : -1
-    );
+      ? 1
+      : -1;
   });
 
   const maxTargets = Math.min(pending.maxTargets, sorted.length);
   if (maxTargets < pending.minTargets || maxTargets <= 0) return null;
   const chosen =
-    pending.targetType === 'enemyPlayer' ? sorted.slice(0, 1) : sorted.slice(0, maxTargets);
+    pending.targetType === 'enemyPlayer'
+      ? sorted.slice(0, 1)
+      : sorted.slice(0, maxTargets);
 
   const targetTokenIds: string[] = [];
   const targetSeats: Seat[] = [];
@@ -124,11 +118,7 @@ export function chooseComputerSkillTargets(
   return { targetTokenIds, targetSeats };
 }
 
-export function scoreComputerMove(
-  state: GameState,
-  seat: Seat,
-  move: ValidMove,
-): number {
+export function scoreComputerMove(state: GameState, seat: Seat, move: ValidMove): number {
   // A STUN move attempt consumes the roll without moving: only pick it when no
   // other legal move exists.
   if (move.pendingStun) return -100000;
@@ -146,17 +136,9 @@ export function scoreComputerMove(
   return score;
 }
 
-export function chooseComputerMove(
-  state: GameState,
-  seat: Seat,
-): ValidMove | null {
+export function chooseComputerMove(state: GameState, seat: Seat): ValidMove | null {
   if (state.dice === null) return null;
-  const moves = computeValidMoves(
-    state,
-    seat,
-    state.dice,
-    state.diceBase ?? state.dice,
-  );
+  const moves = computeValidMoves(state, seat, state.dice, state.diceBase ?? state.dice);
   if (moves.length === 0) return null;
   return [...moves].sort((a, b) => {
     const diff = scoreComputerMove(state, seat, b) - scoreComputerMove(state, seat, a);

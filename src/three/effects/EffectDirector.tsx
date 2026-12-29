@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useGameStore } from '../../stores/gameStore';
+import { EffectLight } from './EffectLight';
 import { FactionBurst } from './FactionBurst';
 import { SkillProjectileFx } from './SkillProjectileFx';
 import { buildEffectSpec } from './effectSpec';
@@ -22,6 +23,7 @@ export function EffectDirector() {
     <>
       {spec ? <FactionBurst key={spec.id} spec={spec} /> : null}
       <SkillProjectileFx />
+      <EffectLight />
     </>
   );
 }

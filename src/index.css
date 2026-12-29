@@ -284,20 +284,73 @@ input {
     0 0 0 4px rgba(110, 174, 255, 0.78);
 }
 
+/* Pulse via a pseudo-element's transform/opacity (GPU-composited) instead of
+   animating box-shadow (repaints the element every frame over the WebGL
+   canvas). */
 .skill-ready-pulse {
+  position: relative;
+}
+.skill-ready-pulse::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: inherit;
+  pointer-events: none;
+  border: 2px solid rgba(255, 220, 130, 0.55);
+  box-shadow: 0 0 22px 4px rgba(255, 220, 130, 0.32);
+  will-change: transform, opacity;
   animation: skill-ready-pulse 1.9s ease-in-out infinite;
 }
 @keyframes skill-ready-pulse {
   0%,
   100% {
-    box-shadow:
-      0 0 0 0 rgba(255, 220, 130, 0),
-      0 12px 30px rgba(0, 0, 0, 0.34);
+    opacity: 0.25;
+    transform: scale(0.94);
   }
   50% {
-    box-shadow:
-      0 0 34px 5px rgba(255, 220, 130, 0.28),
-      0 12px 30px rgba(0, 0, 0, 0.34);
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+/* Backdrop blur over a full-screen, continuously animating WebGL canvas is a
+   heavy per-frame GPU cost on mobile GPUs. Keep the glass look with a solid
+   translucent fill and drop the real blur on coarse-pointer / small devices. */
+@media (pointer: coarse), (max-width: 768px) {
+  .glass-panel,
+  .glass-panel-soft,
+  .icon-btn {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .glass-panel {
+    background: linear-gradient(145deg, rgba(15, 23, 42, 0.94), rgba(6, 10, 20, 0.96));
+  }
+  .glass-panel-soft {
+    background: linear-gradient(150deg, rgba(13, 21, 40, 0.9), rgba(5, 9, 18, 0.94));
+  }
+  .icon-btn {
+    background: linear-gradient(150deg, rgba(14, 23, 44, 0.94), rgba(5, 9, 18, 0.96));
+  }
+}
+
+/* Low quality tier (set from JS) disables backdrop blur on all glass surfaces. */
+html[data-quality='low'] .glass-panel,
+html[data-quality='low'] .glass-panel-soft,
+html[data-quality='low'] .icon-btn {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html[data-quality='low'] .skill-ready-pulse::after {
+  animation: none;
+  opacity: 0.6;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skill-ready-pulse::after {
+    animation: none;
+    opacity: 0.6;
+    transform: none;
   }
 }
 

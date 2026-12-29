@@ -8,7 +8,7 @@ import {
   type FactionPalette,
 } from '../../config/factions';
 import { useReducedMotion } from '../../hooks/useMediaQuery';
-import { createSigilTexture } from '../textures';
+import { getSharedSigilTexture } from '../textureCache';
 import { useQualityProfile } from '../quality';
 import type { TokenAssets } from '../tokens/tokenAssets';
 
@@ -171,7 +171,11 @@ function buildAuraAssets(
   lowTier: boolean,
   glowTexture: THREE.Texture,
 ): AuraAssets {
-  const sigilTexture = createSigilTexture(faction.sigil, palette.primary, palette.accent);
+  const sigilTexture = getSharedSigilTexture(
+    faction.sigil,
+    palette.primary,
+    palette.accent,
+  );
   const sigilMaterial = additiveMaterial('#ffffff', 0.5);
   sigilMaterial.map = sigilTexture;
   sigilMaterial.needsUpdate = true;
@@ -307,7 +311,7 @@ function buildAuraAssets(
 }
 
 function disposeAuraAssets(assets: AuraAssets): void {
-  assets.sigilTexture.dispose();
+  // assets.sigilTexture is the shared cache texture: never dispose it.
   assets.sigilMaterial.dispose();
   assets.sigilGeometry.dispose();
   assets.groundRingGeometry.dispose();

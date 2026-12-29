@@ -1,10 +1,7 @@
 import { audioManager } from '../../audio/AudioManager';
 import { FACTIONS, type FactionPalette } from '../../config/factions';
 import { getActiveSeat } from '../../game/engine/moves';
-import {
-  getPassiveDefinition,
-  getSkillDefinition,
-} from '../../game/skills/config';
+import { getPassiveDefinition, getSkillDefinition } from '../../game/skills/config';
 import {
   getPassiveActivation,
   getPlayerEffectStatuses,
@@ -62,7 +59,8 @@ function compactAvailabilityLabel(
   if (locked) return '…';
   if (targeting) return 'Pick';
   if (availability.available) return 'Ready';
-  if (availability.reason === 'gauge') return `${availability.gauge}/${availability.cost}`;
+  if (availability.reason === 'gauge')
+    return `${availability.gauge}/${availability.cost}`;
   if (availability.reason === 'no-targets') return 'None';
   return 'Wait';
 }
@@ -119,7 +117,8 @@ function ActionButton({
   onUse: (skillType: ActiveSkillType) => void;
 }) {
   const ready = availability.available && !locked && !cutscene && !computerTurn;
-  const ultimateFull = skillType === 'ultimate' && availability.gauge >= availability.cost;
+  const ultimateFull =
+    skillType === 'ultimate' && availability.gauge >= availability.cost;
   const dim = !ready && !ultimateFull;
   const label = availabilityLabel(
     availability,
@@ -134,11 +133,7 @@ function ActionButton({
       <button
         type="button"
         className={`focus-ring relative grid h-[3.75rem] w-[3.75rem] place-items-center rounded-full border transition ${
-          ready && ultimateFull
-            ? 'skill-ready-pulse'
-            : ready
-              ? 'skill-ready-pulse'
-              : ''
+          ready && ultimateFull ? 'skill-ready-pulse' : ready ? 'skill-ready-pulse' : ''
         }`}
         style={{
           borderColor: ultimateFull
@@ -183,7 +178,11 @@ function ActionButton({
         </span>
       </div>
       <div className="mt-0.5 flex items-center justify-center gap-1 text-[8px] font-bold uppercase tracking-[0.08em]">
-        <GaugePips gauge={availability.gauge} cost={availability.cost} palette={palette} />
+        <GaugePips
+          gauge={availability.gauge}
+          cost={availability.cost}
+          palette={palette}
+        />
         <span style={{ color: ready || ultimateFull ? palette.accent : '#94a3b8' }}>
           {label}
         </span>
@@ -221,11 +220,10 @@ export function SkillButton({ variant = 'full' }: SkillButtonProps) {
   const isComputerTurn = player.participantType === 'computer';
   const ultimateFull = player.gauge >= 3;
   const busy = locked || Boolean(cutscene) || isComputerTurn;
-  const activatingStep = activeStep?.step.kind === 'skill' || activeStep?.step.kind === 'ultimateCast';
-  const activeTargeting =
-    targeting && pendingSkill?.skillType === 'active';
-  const ultimateTargeting =
-    targeting && pendingSkill?.skillType === 'ultimate';
+  const activatingStep =
+    activeStep?.step.kind === 'skill' || activeStep?.step.kind === 'ultimateCast';
+  const activeTargeting = targeting && pendingSkill?.skillType === 'active';
+  const ultimateTargeting = targeting && pendingSkill?.skillType === 'ultimate';
 
   const handleUse = (skillType: ActiveSkillType) => {
     if (activatingStep) return;
@@ -282,9 +280,7 @@ export function SkillButton({ variant = 'full' }: SkillButtonProps) {
                 className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-slate-950"
                 style={{
                   background: passiveActivation.active ? '#7ff0b2' : '#64748b',
-                  boxShadow: passiveActivation.active
-                    ? '0 0 8px #7ff0b2'
-                    : undefined,
+                  boxShadow: passiveActivation.active ? '0 0 8px #7ff0b2' : undefined,
                 }}
               />
             </span>
@@ -323,9 +319,7 @@ export function SkillButton({ variant = 'full' }: SkillButtonProps) {
                     background: `radial-gradient(circle at 35% 25%, ${palette.primary}${isUlt ? '66' : '44'}, ${palette.dark} 72%, rgba(4,7,14,0.96) 100%)`,
                     color: palette.accent,
                     opacity: available || full ? 1 : 0.48,
-                    boxShadow: full
-                      ? `0 0 18px -4px ${palette.glow}`
-                      : undefined,
+                    boxShadow: full ? `0 0 18px -4px ${palette.glow}` : undefined,
                   }}
                   aria-label={`${item.definition.name}. ${availabilityLabel(item.availability, locked, item.isTargeting, Boolean(cutscene), isComputerTurn)}. Costs ${item.definition.gaugeCost} Gauge ${item.definition.gaugeCost === 1 ? 'bar' : 'bars'}.`}
                   aria-disabled={!item.availability.available || busy}

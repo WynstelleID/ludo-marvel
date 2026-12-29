@@ -96,7 +96,7 @@ export function fitDesktopTopView(
   const worldCX = (bounds.xMin + bounds.xMax) / 2;
   const worldCZ = (bounds.zMin + bounds.zMax) / 2;
   const fov = TOP_VIEW_FOV;
-  const tanHalf = Math.tan(((fov * Math.PI) / 180) / 2);
+  const tanHalf = Math.tan((fov * Math.PI) / 180 / 2);
 
   const free = findBestFreeRect(width, height, blockers, worldW, worldH);
   const freeW = Math.max(free.width - TOP_VIEW_MARGIN_PX * 2, 1);

@@ -14,13 +14,7 @@ import {
   getSingleAutoMove,
 } from './selectors';
 import { addStatusEffect, getPlayerStatuses, getTokenStatuses } from './statuses';
-import type {
-  EngineResult,
-  GameEvent,
-  GameState,
-  Seat,
-  SuccessResult,
-} from './types';
+import type { EngineResult, GameEvent, GameState, Seat, SuccessResult } from './types';
 
 function ok(result: EngineResult): SuccessResult {
   if (!result.ok) {
@@ -54,7 +48,9 @@ function eventsOf<K extends GameEvent['type']>(
   events: GameEvent[],
   type: K,
 ): Extract<GameEvent, { type: K }>[] {
-  return events.filter((event): event is Extract<GameEvent, { type: K }> => event.type === type);
+  return events.filter(
+    (event): event is Extract<GameEvent, { type: K }> => event.type === type,
+  );
 }
 
 function captureSetup(victimGauge = 0): GameState {
@@ -91,16 +87,12 @@ describe('match setup and core Ludo rules', () => {
   });
 
   it('stores participant names and human/computer types from setup metadata', () => {
-    const state = createMatch(
-      ['doom', 'scarlet', 'thor', 'sentry'],
-      'metadata',
-      [
-        { name: 'Alice', participantType: 'human' },
-        { name: 'Bob', participantType: 'human' },
-        { name: 'Cara', participantType: 'human' },
-        { name: 'COM 1', participantType: 'computer' },
-      ],
-    );
+    const state = createMatch(['doom', 'scarlet', 'thor', 'sentry'], 'metadata', [
+      { name: 'Alice', participantType: 'human' },
+      { name: 'Bob', participantType: 'human' },
+      { name: 'Cara', participantType: 'human' },
+      { name: 'COM 1', participantType: 'computer' },
+    ]);
     expect(state.players[0]).toMatchObject({
       name: 'Alice',
       participantType: 'human',
@@ -182,7 +174,11 @@ describe('match setup and core Ludo rules', () => {
     setProgress(state, 0, 2, 56);
     setProgress(state, 0, 3, 56);
 
-    const movedBeforeRoll = reduce(state, { type: 'MOVE_TOKEN', tokenId: 's0-t0' }, scriptedRng([]));
+    const movedBeforeRoll = reduce(
+      state,
+      { type: 'MOVE_TOKEN', tokenId: 's0-t0' },
+      scriptedRng([]),
+    );
     expect(movedBeforeRoll.ok).toBe(false);
     if (!movedBeforeRoll.ok) expect(movedBeforeRoll.code).toBe('WRONG_PHASE');
 
@@ -235,7 +231,11 @@ describe('match setup and core Ludo rules', () => {
     expect(moved.state.players[0]?.tokens[0]?.progress).toBe(56);
     expect(eventsOf(moved.events, 'TOKEN_FINISHED')).toHaveLength(1);
     expect(eventsOf(moved.events, 'GAME_OVER')).toHaveLength(1);
-    expect(moved.state.rankings[0]).toMatchObject({ seat: 0, rank: 1, tokensFinished: 4 });
+    expect(moved.state.rankings[0]).toMatchObject({
+      seat: 0,
+      rank: 1,
+      tokensFinished: 4,
+    });
     const after = reduce(moved.state, { type: 'ROLL' }, scriptedRng([1]));
     expect(after.ok).toBe(false);
     if (!after.ok) expect(after.code).toBe('GAME_OVER');
@@ -443,9 +443,7 @@ describe('Dr. Doom skills', () => {
     // A natural 6 on the D6 releases from base even though the D2 changes the total.
     const releaseState = createMatch(['doom', 'scarlet'], 'doom-d6d2-release');
     setProgress(releaseState, 0, 0, 10);
-    const releaseRoll = ok(
-      reduce(releaseState, { type: 'ROLL' }, scriptedRng([6])),
-    );
+    const releaseRoll = ok(reduce(releaseState, { type: 'ROLL' }, scriptedRng([6])));
     expect(releaseRoll.state.phase).toBe('pendingDice');
     const released = ok(
       reduce(releaseRoll.state, { type: 'ROLL_PENDING_DICE' }, scriptedRng([2])),
@@ -463,9 +461,7 @@ describe('Dr. Doom skills', () => {
     // A total of 6 that is NOT a natural 6 on the D6 does not release a token.
     const fakeSixState = createMatch(['doom', 'scarlet'], 'doom-d6d2-fake6');
     setProgress(fakeSixState, 0, 0, 10);
-    const fakeSixRoll = ok(
-      reduce(fakeSixState, { type: 'ROLL' }, scriptedRng([5])),
-    );
+    const fakeSixRoll = ok(reduce(fakeSixState, { type: 'ROLL' }, scriptedRng([5])));
     const fakeSix = ok(
       reduce(fakeSixRoll.state, { type: 'ROLL_PENDING_DICE' }, scriptedRng([1])),
     );
@@ -567,7 +563,9 @@ describe('Dr. Doom skills', () => {
     setProgress(state, 2, 2, 56); // finished: not a target
     setProgress(state, 2, 3, 20);
 
-    const begin = ok(reduce(state, { type: 'BEGIN_SKILL', skillType: 'active' }, scriptedRng([])));
+    const begin = ok(
+      reduce(state, { type: 'BEGIN_SKILL', skillType: 'active' }, scriptedRng([])),
+    );
     expect(begin.state.phase).toBe('skillTarget');
     expect(begin.state.pendingSkill).toMatchObject({
       skillId: 'doom-doombots',
@@ -611,7 +609,9 @@ describe('Dr. Doom skills', () => {
     expect(cancelled.state.pendingSkill).toBeNull();
     expect(cancelled.state.players[0]?.gauge).toBe(1);
 
-    const beginAgain = ok(reduce(state, { type: 'BEGIN_SKILL', skillType: 'active' }, scriptedRng([])));
+    const beginAgain = ok(
+      reduce(state, { type: 'BEGIN_SKILL', skillType: 'active' }, scriptedRng([])),
+    );
     const confirmed = ok(
       reduce(
         beginAgain.state,
@@ -639,7 +639,11 @@ describe('Dr. Doom skills', () => {
   it('DOOMBOTS requires at least 1 Gauge bar', () => {
     const state = createMatch(['doom', 'scarlet'], 'doombots-gauge');
     setProgress(state, 2, 0, 10);
-    const blocked = reduce(state, { type: 'BEGIN_SKILL', skillType: 'active' }, scriptedRng([]));
+    const blocked = reduce(
+      state,
+      { type: 'BEGIN_SKILL', skillType: 'active' },
+      scriptedRng([]),
+    );
     expect(blocked.ok).toBe(false);
     if (!blocked.ok) expect(blocked.code).toBe('SKILL_INSUFFICIENT_GAUGE');
   });
@@ -647,7 +651,9 @@ describe('Dr. Doom skills', () => {
   it('KNEEL BEFORE DOOM! consumes 3 Gauge and skips exactly one enemy turn', () => {
     const state = createMatch(['doom', 'scarlet'], 'kneel');
     state.players[0]!.gauge = 3;
-    const begin = ok(reduce(state, { type: 'BEGIN_SKILL', skillType: 'ultimate' }, scriptedRng([])));
+    const begin = ok(
+      reduce(state, { type: 'BEGIN_SKILL', skillType: 'ultimate' }, scriptedRng([])),
+    );
     expect(begin.state.phase).toBe('skillTarget');
     expect(begin.state.players[0]?.gauge).toBe(3);
 
@@ -656,7 +662,8 @@ describe('Dr. Doom skills', () => {
 
     const confirmed = ok(
       reduce(
-        ok(reduce(state, { type: 'BEGIN_SKILL', skillType: 'ultimate' }, scriptedRng([]))).state,
+        ok(reduce(state, { type: 'BEGIN_SKILL', skillType: 'ultimate' }, scriptedRng([])))
+          .state,
         { type: 'CONFIRM_SKILL', targetSeats: [2] },
         scriptedRng([]),
       ),
@@ -705,7 +712,11 @@ describe('Scarlet Witch skills', () => {
       reduce(rolled.state, { type: 'MOVE_TOKEN', tokenId: 's0-t0' }, scriptedRng([])),
     );
     expect(getPlayerStatuses(moved.state, 0, 'd4NextRoll')).toHaveLength(1);
-    expect(eventsOf(moved.events, 'STATUS_APPLIED').filter((e) => e.effectType === 'd4NextRoll')).toHaveLength(1);
+    expect(
+      eventsOf(moved.events, 'STATUS_APPLIED').filter(
+        (e) => e.effectType === 'd4NextRoll',
+      ),
+    ).toHaveLength(1);
     expect(moved.state.players[2]?.gauge).toBe(0);
 
     const nextDoomTurn: GameState = {
@@ -742,7 +753,11 @@ describe('Scarlet Witch skills', () => {
     expect(moved.state.players[2]?.tokens[1]?.progress).toBe(-1);
     expect(moved.state.players[2]?.gauge).toBe(1);
     expect(getPlayerStatuses(moved.state, 0, 'd4NextRoll')).toHaveLength(1);
-    expect(eventsOf(moved.events, 'STATUS_APPLIED').filter((e) => e.effectType === 'd4NextRoll')).toHaveLength(1);
+    expect(
+      eventsOf(moved.events, 'STATUS_APPLIED').filter(
+        (e) => e.effectType === 'd4NextRoll',
+      ),
+    ).toHaveLength(1);
   });
 
   it('LUCK HEX costs 1 Gauge, requires a manual additional D6 roll, uses the smaller result, and consumes after movement', () => {
@@ -751,7 +766,9 @@ describe('Scarlet Witch skills', () => {
     setProgress(state, 2, 0, 10);
     setProgress(state, 2, 1, 0); // 2 outside so Doom passive stays D6
 
-    const begin = ok(reduce(state, { type: 'BEGIN_SKILL', skillType: 'active' }, scriptedRng([])));
+    const begin = ok(
+      reduce(state, { type: 'BEGIN_SKILL', skillType: 'active' }, scriptedRng([])),
+    );
     expect(begin.state.pendingSkill?.targetType).toBe('enemyToken');
     const confirmed = ok(
       reduce(
@@ -762,7 +779,11 @@ describe('Scarlet Witch skills', () => {
     );
     expect(confirmed.state.players[0]?.gauge).toBe(0);
     expect(getTokenStatuses(confirmed.state, 's2-t0', 'luckHex')).toHaveLength(1);
-    expect(eventsOf(confirmed.events, 'STATUS_APPLIED').find((e) => e.effectType === 'luckHex')).toBeDefined();
+    expect(
+      eventsOf(confirmed.events, 'STATUS_APPLIED').find(
+        (e) => e.effectType === 'luckHex',
+      ),
+    ).toBeDefined();
 
     const doomTurn: GameState = {
       ...confirmed.state,
@@ -869,9 +890,15 @@ describe('Scarlet Witch skills', () => {
     setProgress(state, 2, 0, 10);
     setProgress(state, 2, 1, 0);
 
-    const begin = ok(reduce(state, { type: 'BEGIN_SKILL', skillType: 'ultimate' }, scriptedRng([])));
+    const begin = ok(
+      reduce(state, { type: 'BEGIN_SKILL', skillType: 'ultimate' }, scriptedRng([])),
+    );
     const confirmed = ok(
-      reduce(begin.state, { type: 'CONFIRM_SKILL', targetTokenIds: ['s2-t0'] }, scriptedRng([])),
+      reduce(
+        begin.state,
+        { type: 'CONFIRM_SKILL', targetTokenIds: ['s2-t0'] },
+        scriptedRng([]),
+      ),
     );
     expect(confirmed.state.players[0]?.gauge).toBe(0);
     expect(getTokenStatuses(confirmed.state, 's2-t0', 'twistingHex')).toHaveLength(1);
@@ -1029,7 +1056,11 @@ describe('The Sentry skills', () => {
         reduce(pending.state, { type: 'ROLL_PENDING_DICE' }, scriptedRng([rolls[0]!])),
       );
       const resolved = ok(
-        reduce(defenderRolled.state, { type: 'ROLL_PENDING_DICE' }, scriptedRng([rolls[1]!])),
+        reduce(
+          defenderRolled.state,
+          { type: 'ROLL_PENDING_DICE' },
+          scriptedRng([rolls[1]!]),
+        ),
       );
       expect(resolved.state.players[2]?.tokens[0]?.progress).toBe(-1);
       expect(resolved.state.players[0]?.tokens[0]?.progress).toBe(6);
@@ -1056,7 +1087,9 @@ describe('The Sentry skills', () => {
     state.players[0]!.gauge = 1;
     setProgress(state, 2, 0, 2);
     setProgress(state, 2, 1, 0);
-    const begin = ok(reduce(state, { type: 'BEGIN_SKILL', skillType: 'active' }, scriptedRng([])));
+    const begin = ok(
+      reduce(state, { type: 'BEGIN_SKILL', skillType: 'active' }, scriptedRng([])),
+    );
     expect(begin.state.pendingSkill?.targetType).toBe('enemyPlayer');
     const confirmed = ok(
       reduce(begin.state, { type: 'CONFIRM_SKILL', targetSeats: [2] }, scriptedRng([])),
@@ -1113,7 +1146,9 @@ describe('The Sentry skills', () => {
     setProgress(state, 2, 0, 10);
     setProgress(state, 2, 1, 20);
 
-    const begin = ok(reduce(state, { type: 'BEGIN_SKILL', skillType: 'ultimate' }, scriptedRng([])));
+    const begin = ok(
+      reduce(state, { type: 'BEGIN_SKILL', skillType: 'ultimate' }, scriptedRng([])),
+    );
     expect(begin.state.pendingSkill?.targetType).toBe('enemyToken');
     const invalidBase = reduce(
       begin.state,
@@ -1124,7 +1159,11 @@ describe('The Sentry skills', () => {
     expect(begin.state.players[0]?.gauge).toBe(3); // still not consumed on failed confirm
 
     const confirmed = ok(
-      reduce(begin.state, { type: 'CONFIRM_SKILL', targetTokenIds: ['s2-t0'] }, scriptedRng([])),
+      reduce(
+        begin.state,
+        { type: 'CONFIRM_SKILL', targetTokenIds: ['s2-t0'] },
+        scriptedRng([]),
+      ),
     );
     expect(confirmed.state.players[2]?.tokens[0]?.progress).toBe(-1);
     expect(confirmed.state.players[2]?.tokens[1]?.progress).toBe(20);
@@ -1152,12 +1191,20 @@ describe('The Sentry skills', () => {
     state.players[0]!.gauge = 3;
     state.players[2]!.gauge = 3;
     setProgress(state, 2, 0, 10);
-    const begin = ok(reduce(state, { type: 'BEGIN_SKILL', skillType: 'ultimate' }, scriptedRng([])));
+    const begin = ok(
+      reduce(state, { type: 'BEGIN_SKILL', skillType: 'ultimate' }, scriptedRng([])),
+    );
     const confirmed = ok(
-      reduce(begin.state, { type: 'CONFIRM_SKILL', targetTokenIds: ['s2-t0'] }, scriptedRng([])),
+      reduce(
+        begin.state,
+        { type: 'CONFIRM_SKILL', targetTokenIds: ['s2-t0'] },
+        scriptedRng([]),
+      ),
     );
     expect(confirmed.state.players[2]?.gauge).toBe(3);
-    expect(eventsOf(confirmed.events, 'GAUGE_CHANGED').filter((e) => e.delta > 0)).toHaveLength(0);
+    expect(
+      eventsOf(confirmed.events, 'GAUGE_CHANGED').filter((e) => e.delta > 0),
+    ).toHaveLength(0);
   });
 });
 
@@ -1215,7 +1262,9 @@ describe('Thor skills', () => {
     );
     expect(thorMove.state.players[2]?.tokens[0]?.progress).toBe(33);
     expect(
-      thorMove.state.statusEffects.filter((status) => status.type === 'sharedTileProtection'),
+      thorMove.state.statusEffects.filter(
+        (status) => status.type === 'sharedTileProtection',
+      ),
     ).toHaveLength(0);
   });
 
@@ -1267,11 +1316,17 @@ describe('Thor skills', () => {
         reduce(pending.state, { type: 'ROLL_PENDING_DICE' }, scriptedRng([rolls[0]!])),
       );
       const resolved = ok(
-        reduce(defenderRolled.state, { type: 'ROLL_PENDING_DICE' }, scriptedRng([rolls[1]!])),
+        reduce(
+          defenderRolled.state,
+          { type: 'ROLL_PENDING_DICE' },
+          scriptedRng([rolls[1]!]),
+        ),
       );
       expect(resolved.state.players[2]?.tokens[0]?.progress).toBe(-1);
       expect(resolved.state.players[2]?.gauge).toBe(1);
-      expect(eventsOf(resolved.events, 'PASSIVE_DEFENSE')[0]).toMatchObject({ defended: false });
+      expect(eventsOf(resolved.events, 'PASSIVE_DEFENSE')[0]).toMatchObject({
+        defended: false,
+      });
       expect(eventsOf(resolved.events, 'TOKENS_CAPTURED')).toHaveLength(1);
     }
   });
@@ -1281,7 +1336,9 @@ describe('Thor skills', () => {
     state.players[0]!.gauge = 1;
     setProgress(state, 0, 0, 10);
     setProgress(state, 0, 1, 20);
-    const begin = ok(reduce(state, { type: 'BEGIN_SKILL', skillType: 'active' }, scriptedRng([])));
+    const begin = ok(
+      reduce(state, { type: 'BEGIN_SKILL', skillType: 'active' }, scriptedRng([])),
+    );
     expect(begin.state.pendingSkill?.targetType).toBe('ownToken');
     const invalidEnemy = reduce(
       begin.state,
@@ -1290,7 +1347,11 @@ describe('Thor skills', () => {
     );
     expect(invalidEnemy.ok).toBe(false);
     const confirmed = ok(
-      reduce(begin.state, { type: 'CONFIRM_SKILL', targetTokenIds: ['s0-t0'] }, scriptedRng([])),
+      reduce(
+        begin.state,
+        { type: 'CONFIRM_SKILL', targetTokenIds: ['s0-t0'] },
+        scriptedRng([]),
+      ),
     );
     expect(confirmed.state.players[0]?.gauge).toBe(0);
     expect(getTokenStatuses(confirmed.state, 's0-t0', 'mjolnirFlight')).toHaveLength(1);
@@ -1383,10 +1444,16 @@ describe('Thor skills', () => {
     const moves = computeValidMoves(rolled.state, 2, 4);
     // Stunned tokens stay suspended (pendingStun) while the others move normally.
     expect(
-      moves.filter((m) => m.pendingStun).map((m) => m.tokenId).sort(),
+      moves
+        .filter((m) => m.pendingStun)
+        .map((m) => m.tokenId)
+        .sort(),
     ).toEqual(['s2-t0', 's2-t1']);
     expect(
-      moves.filter((m) => !m.pendingStun).map((m) => m.tokenId).sort(),
+      moves
+        .filter((m) => !m.pendingStun)
+        .map((m) => m.tokenId)
+        .sort(),
     ).toEqual(['s2-t2', 's2-t3']);
 
     // Selecting a stunned token consumes the roll, removes STUN and leaves it in place.
@@ -1449,7 +1516,11 @@ describe('Thor skills', () => {
     expect(cancelled.state.players[0]?.gauge).toBe(3);
     expect(Object.values(cancelled.state.skillRollCache)).toContain(2);
     const reopened = ok(
-      reduce(cancelled.state, { type: 'BEGIN_SKILL', skillType: 'ultimate' }, scriptedRng([4])),
+      reduce(
+        cancelled.state,
+        { type: 'BEGIN_SKILL', skillType: 'ultimate' },
+        scriptedRng([4]),
+      ),
     );
     expect(reopened.state.pendingSkill?.rollLimit).toBe(2);
   });
@@ -1477,7 +1548,11 @@ describe('Thor skills', () => {
     );
     expect(mixed.ok).toBe(false);
     const valid = ok(
-      reduce(begin.state, { type: 'CONFIRM_SKILL', targetTokenIds: ['s2-t0'] }, scriptedRng([])),
+      reduce(
+        begin.state,
+        { type: 'CONFIRM_SKILL', targetTokenIds: ['s2-t0'] },
+        scriptedRng([]),
+      ),
     );
     expect(valid.state.players[0]?.gauge).toBe(0);
     expect(getTokenStatuses(valid.state, 's2-t0', 'stunned')).toHaveLength(1);
@@ -1517,7 +1592,11 @@ describe('Thor skills', () => {
     );
     expect(three.ok).toBe(false);
     const two = ok(
-      reduce(begin.state, { type: 'CONFIRM_SKILL', targetTokenIds: ['s2-t0', 's2-t1'] }, scriptedRng([])),
+      reduce(
+        begin.state,
+        { type: 'CONFIRM_SKILL', targetTokenIds: ['s2-t0', 's2-t1'] },
+        scriptedRng([]),
+      ),
     );
     expect(two.state.players[0]?.gauge).toBe(0);
   });
@@ -1529,9 +1608,21 @@ describe('status effect combinations', () => {
     setProgress(state, 0, 0, 20);
     setProgress(state, 0, 1, 0);
     const dummyEvents: GameEvent[] = [];
-    addStatusEffect(state, { type: 'luckHex', targetSeat: 0, targetTokenId: 's0-t0', sourceSeat: 2 }, dummyEvents);
-    addStatusEffect(state, { type: 'twistingHex', targetSeat: 0, targetTokenId: 's0-t0', sourceSeat: 2 }, dummyEvents);
-    addStatusEffect(state, { type: 'mjolnirFlight', targetSeat: 0, targetTokenId: 's0-t0', sourceSeat: 0 }, dummyEvents);
+    addStatusEffect(
+      state,
+      { type: 'luckHex', targetSeat: 0, targetTokenId: 's0-t0', sourceSeat: 2 },
+      dummyEvents,
+    );
+    addStatusEffect(
+      state,
+      { type: 'twistingHex', targetSeat: 0, targetTokenId: 's0-t0', sourceSeat: 2 },
+      dummyEvents,
+    );
+    addStatusEffect(
+      state,
+      { type: 'mjolnirFlight', targetSeat: 0, targetTokenId: 's0-t0', sourceSeat: 0 },
+      dummyEvents,
+    );
 
     const rolled = ok(reduce(state, { type: 'ROLL' }, scriptedRng([5, 2])));
     const diceEvent = eventsOf(rolled.events, 'DICE_ROLLED')[0]!;
@@ -1572,8 +1663,16 @@ describe('status effect combinations', () => {
     setProgress(state, 2, 0, 2);
     setProgress(state, 2, 1, 1);
     const dummyEvents: GameEvent[] = [];
-    addStatusEffect(state, { type: 'd4NextRoll', targetSeat: 2, sourceSeat: 0 }, dummyEvents);
-    addStatusEffect(state, { type: 'hiddenDiceResult', targetSeat: 2, sourceSeat: 0 }, dummyEvents);
+    addStatusEffect(
+      state,
+      { type: 'd4NextRoll', targetSeat: 2, sourceSeat: 0 },
+      dummyEvents,
+    );
+    addStatusEffect(
+      state,
+      { type: 'hiddenDiceResult', targetSeat: 2, sourceSeat: 0 },
+      dummyEvents,
+    );
     state.activeIndex = 1;
     const rolled = ok(reduce(state, { type: 'ROLL' }, scriptedRng([3])));
     expect(rolled.state.diceType).toBe('d4');

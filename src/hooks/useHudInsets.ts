@@ -102,6 +102,7 @@ export function useHudInsets(active: boolean): HudInsets {
         const next: HudInsets = { top, bottom, blockers };
         return sameInsets(prev, next) ? prev : next;
       });
+      observeBars();
     };
 
     const schedule = () => {
@@ -110,27 +111,31 @@ export function useHudInsets(active: boolean): HudInsets {
     };
 
     const resizeObserver = new ResizeObserver(schedule);
+    // Track which elements are currently observed so a mutation storm (HUD text
+    // updates every action) does not disconnect/re-observe the bars needlessly.
+    let observedSignature = '';
     const observeBars = () => {
-      resizeObserver.disconnect();
       const root = document.querySelector<HTMLElement>('[aria-label="Game HUD"]');
       const topEl = document.querySelector<HTMLElement>('[data-hud-top]');
       const bottomEl = document.querySelector<HTMLElement>('[data-hud-bottom]');
+      const signature = `${topEl ? 1 : 0}:${bottomEl ? 1 : 0}:${root ? 1 : 0}`;
+      if (signature === observedSignature) return;
+      observedSignature = signature;
+      resizeObserver.disconnect();
       if (root) resizeObserver.observe(root);
       if (topEl) resizeObserver.observe(topEl);
       if (bottomEl) resizeObserver.observe(bottomEl);
     };
 
-    // The HUD mounts after the menu/assignment screens, and layout switches
-    // remount it; watch the DOM so insets are re-measured whenever it changes.
-    const mutationObserver = new MutationObserver(() => {
-      schedule();
-      queueMicrotask(observeBars);
-    });
+    // The HUD mounts/remounts with the game screen, so watch for it. All the
+    // DOM queries live inside the rAF-throttled measure(), so a burst of
+    // mutations (notifications, toasts) costs at most one layout read per
+    // frame instead of one per mutation.
+    const mutationObserver = new MutationObserver(schedule);
     mutationObserver.observe(document.body, { childList: true, subtree: true });
 
     const onResize = () => {
       schedule();
-      queueMicrotask(observeBars);
     };
 
     window.addEventListener('resize', onResize);

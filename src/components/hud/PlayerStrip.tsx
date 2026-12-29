@@ -73,7 +73,8 @@ export function PlayerStrip({ compact = false }: { compact?: boolean }) {
 
   if (!displayedState) return null;
 
-  const activeSeat = displayedState.phase !== 'gameOver' ? getActiveSeat(displayedState) : null;
+  const activeSeat =
+    displayedState.phase !== 'gameOver' ? getActiveSeat(displayedState) : null;
   const activeComputer =
     activeSeat !== null &&
     displayedState.players[activeSeat]?.participantType === 'computer';
@@ -98,8 +99,7 @@ export function PlayerStrip({ compact = false }: { compact?: boolean }) {
         const isComputer = summary.player.participantType === 'computer';
         const effects = getPlayerEffectStatuses(displayedState, summary.seat);
         const targetable = targetingPlayers && targetSeatIds.has(summary.seat);
-        const targetSelected =
-          targetable && skillSelections.seats.includes(summary.seat);
+        const targetSelected = targetable && skillSelections.seats.includes(summary.seat);
         const gauge = summary.player.gauge;
 
         const handleSelectTarget = () => {

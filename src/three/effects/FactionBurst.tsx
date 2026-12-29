@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { FACTIONS, type FactionId, type FactionPalette } from '../../config/factions';
-import { createParticleTexture, createSigilTexture } from '../textures';
+import { getSharedParticleTexture, getSharedSigilTexture } from '../textureCache';
 import { useQualityProfile } from '../quality';
+import { effectLightRegistry } from './effectLightRegistry';
 import type { EffectSpec, EffectVariant } from './effectSpec';
 
 interface VariantConfig {
@@ -192,6 +193,7 @@ interface ParticleSeed {
 }
 
 interface BurstAssets {
+  /** Shared cached texture (not disposed with the burst). */
   particleTexture: THREE.Texture;
   particleGeometry: THREE.BufferGeometry;
   particleMaterial: THREE.ShaderMaterial;
@@ -293,7 +295,7 @@ function buildBurstAssets(
   const style = factionStyle(factionId, palette);
   const rand = mulberry32(hashString(`${id}:${factionId}:${variant}`));
 
-  const particleTexture = createParticleTexture(64);
+  const particleTexture = getSharedParticleTexture(64);
   const positionsArray = new Float32Array(particleCount * 3);
   const colorsArray = new Float32Array(particleCount * 3);
   const sizesArray = new Float32Array(particleCount);
@@ -432,7 +434,11 @@ function buildBurstAssets(
     fog: false,
   });
 
-  const sigilTexture = createSigilTexture(faction.sigil, palette.primary, palette.accent);
+  const sigilTexture = getSharedSigilTexture(
+    faction.sigil,
+    palette.primary,
+    palette.accent,
+  );
   const sigilMaterial = new THREE.MeshBasicMaterial({
     map: sigilTexture,
     transparent: true,
@@ -523,32 +529,34 @@ function buildBurstAssets(
   };
 }
 
-function disposeBurstAssets(assets: BurstAssets): void {
-  assets.particleTexture.dispose();
-  assets.particleGeometry.dispose();
-  assets.particleMaterial.dispose();
-  assets.ringGeometry.dispose();
-  for (const material of assets.ringMaterials) material.dispose();
-  assets.flashMaterial.dispose();
-  assets.beamGeometry.dispose();
-  assets.beamOuterMaterial.dispose();
-  assets.beamInnerMaterial.dispose();
-  assets.sigilTexture.dispose();
-  assets.sigilMaterial.dispose();
-  assets.knotGeometry?.dispose();
-  assets.knotMaterial?.dispose();
-  assets.rayGeometry?.dispose();
-  assets.rayMaterial?.dispose();
-  for (const geometry of assets.lightningGeometries) geometry.dispose();
-  assets.lightningMaterial?.dispose();
-}
-
 const EXTRA_BEAM_POSITIONS: [number, number][] = [
   [-4.7, -4.7],
   [4.7, -4.7],
   [4.7, 4.7],
   [-4.7, 4.7],
 ];
+
+/**
+ * Burst assets are kept alive for the session per (variant, faction, particle
+ * count). Disposing them on unmount freed their materials, forcing Three.js to
+ * recompile the effect's shaders (5 programs, ~60ms) on every capture/skill.
+ * Reusing the same assets means the first burst pays the compile cost once.
+ */
+const burstAssetCache = new Map<string, BurstAssets>();
+
+function getBurstAssets(
+  variant: EffectVariant,
+  factionId: FactionId,
+  particleCount: number,
+  cfg: VariantConfig,
+): BurstAssets {
+  const key = `${variant}:${factionId}:${particleCount}`;
+  const cached = burstAssetCache.get(key);
+  if (cached) return cached;
+  const assets = buildBurstAssets(key, variant, factionId, particleCount, cfg);
+  burstAssetCache.set(key, assets);
+  return assets;
+}
 
 export function FactionBurst({ spec }: { spec: EffectSpec }) {
   const profile = useQualityProfile();
@@ -563,8 +571,8 @@ export function FactionBurst({ spec }: { spec: EffectSpec }) {
   );
 
   const assets = useMemo(
-    () => buildBurstAssets(spec.id, spec.variant, spec.factionId, particleCount, cfg),
-    [spec.id, spec.factionId, spec.variant, particleCount, cfg],
+    () => getBurstAssets(spec.variant, spec.factionId, particleCount, cfg),
+    [spec.factionId, spec.variant, particleCount, cfg],
   );
 
   const ringRefs = useRef<Array<THREE.Mesh | null>>([]);
@@ -575,11 +583,23 @@ export function FactionBurst({ spec }: { spec: EffectSpec }) {
   const knotGroupRef = useRef<THREE.Group>(null);
   const rayGroupRef = useRef<THREE.Group>(null);
   const boltRefs = useRef<Array<THREE.Mesh | null>>([]);
-  const lightRef = useRef<THREE.PointLight>(null);
 
+  // Assets and compiled shaders are cached per variant/faction (see
+  // getBurstAssets) so they are intentionally NOT disposed on unmount.
+
+  // Drive the shared effect light instead of mounting a point light (mounting
+  // one changes the scene light count and forces every standard shader to
+  // recompile).
   useEffect(() => {
-    return () => disposeBurstAssets(assets);
-  }, [assets]);
+    const id = `burst:${spec.id}`;
+    effectLightRegistry.set(id, {
+      intensity: 0,
+      color: palette.glow,
+      position: [spec.x, spec.y + 1.25, spec.z],
+      distance: 9,
+    });
+    return () => effectLightRegistry.clear(id);
+  }, [spec.id, spec.x, spec.y, spec.z, palette.glow]);
 
   useFrame(() => {
     const now = performance.now();
@@ -698,12 +718,15 @@ export function FactionBurst({ spec }: { spec: EffectSpec }) {
       });
     }
 
-    if (lightRef.current) {
-      lightRef.current.intensity =
+    effectLightRegistry.set(`burst:${spec.id}`, {
+      intensity:
         cfg.lightIntensity *
         Math.min(1, elapsed / 0.035) *
-        Math.pow(1 - Math.min(1, progress * 1.55), 2);
-    }
+        Math.pow(1 - Math.min(1, progress * 1.55), 2),
+      color: palette.glow,
+      position: [spec.x, spec.y + 1.25, spec.z],
+      distance: 9,
+    });
   });
 
   return (
@@ -811,15 +834,6 @@ export function FactionBurst({ spec }: { spec: EffectSpec }) {
           material={assets.lightningMaterial!}
         />
       ))}
-
-      <pointLight
-        ref={lightRef}
-        position={[0, 1.25, 0]}
-        color={palette.glow}
-        intensity={0}
-        distance={9}
-        decay={2}
-      />
     </group>
   );
 }

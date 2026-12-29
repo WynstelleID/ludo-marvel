@@ -159,7 +159,7 @@ function fit3DCamera(
   const up = new THREE.Vector3().crossVectors(right, forward).normalize();
 
   const fov = base.fov;
-  const tanHalf = Math.tan(((fov * Math.PI) / 180) / 2);
+  const tanHalf = Math.tan((fov * Math.PI) / 180 / 2);
   const aspect = width / Math.max(height, 1);
   const corners = FIT_CORNERS.map(([x, y, z]) => new THREE.Vector3(x, y, z));
 
@@ -169,9 +169,7 @@ function fit3DCamera(
     (b) => b.right - b.left >= width * 0.7 && b.top >= height * 0.5,
   );
   const bottomLimitPx =
-    wideBottom.length > 0
-      ? Math.min(...wideBottom.map((b) => b.top))
-      : height;
+    wideBottom.length > 0 ? Math.min(...wideBottom.map((b) => b.top)) : height;
   const topLimitPx = insets.top;
 
   const fitsAt = (distance: number): boolean => {
@@ -238,6 +236,13 @@ function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
+// Reusable scratch vectors for the per-frame camera work (menu orbit + cutscene
+// interpolation) so the 60fps loop never allocates.
+const _cameraOffset = new THREE.Vector3();
+const _cameraUp = new THREE.Vector3(0, 1, 0);
+const _cinematicPos = new THREE.Vector3();
+const _cinematicTarget = new THREE.Vector3();
+
 export function CameraRig() {
   const { camera, size, scene } = useThree();
   const controlsRef = useRef<OrbitControlsRef>(null);
@@ -267,7 +272,8 @@ export function CameraRig() {
   const insetsRef = useRef(insets);
   insetsRef.current = insets;
   const isDesktopLayout = hudLayout === 'desktop';
-  const config = useMemo((): CameraConfig => {
+  const config = useMemo(
+    (): CameraConfig => {
       if (cameraMode === 'top') {
         // Desktop top view uses the HUD-free area (the three bottom panels sit
         // in the corners) so the board fills the screen; smaller screens keep
@@ -457,11 +463,11 @@ export function CameraRig() {
     if (activeCutscene) {
       resetAnimRef.current = null;
       const cinematic = getCutsceneCamera(activeCutscene.factionId, bucketRef.current);
-      const targetPos = new THREE.Vector3(...cinematic.position);
-      const targetLook = new THREE.Vector3(...cinematic.target);
+      _cinematicPos.fromArray(cinematic.position);
+      _cinematicTarget.fromArray(cinematic.target);
       const blend = 1 - Math.exp(-delta * 3.1);
-      perspectiveCamera.position.lerp(targetPos, blend);
-      controls.target.lerp(targetLook, blend);
+      perspectiveCamera.position.lerp(_cinematicPos, blend);
+      controls.target.lerp(_cinematicTarget, blend);
       perspectiveCamera.fov += (cinematic.fov - perspectiveCamera.fov) * blend;
       perspectiveCamera.updateProjectionMatrix();
       perspectiveCamera.lookAt(controls.target);
@@ -488,9 +494,9 @@ export function CameraRig() {
     }
 
     if (screenRef.current !== 'game' && !reducedRef.current) {
-      const offset = perspectiveCamera.position.clone().sub(controls.target);
-      offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), delta * 0.045);
-      perspectiveCamera.position.copy(controls.target).add(offset);
+      _cameraOffset.copy(perspectiveCamera.position).sub(controls.target);
+      _cameraOffset.applyAxisAngle(_cameraUp, delta * 0.045);
+      perspectiveCamera.position.copy(controls.target).add(_cameraOffset);
       perspectiveCamera.lookAt(controls.target);
     }
   });

@@ -16,9 +16,7 @@ describe('presentation timeline expansion', () => {
         hidden: false,
         doomPassive: false,
         mindHexCurse: false,
-        modifications: [
-          { tokenId: 's0-t0', type: 'luckHex', dieType: 'd6', value: 2 },
-        ],
+        modifications: [{ tokenId: 's0-t0', type: 'luckHex', dieType: 'd6', value: 2 }],
         turnNumber: 1,
       },
       {
@@ -68,7 +66,12 @@ describe('presentation timeline expansion', () => {
     expect(steps[0]?.kind === 'dice' ? steps[0].modifications : []).toHaveLength(1);
     expect(steps[1]?.duration).toBe(700);
     expect(steps[2]?.duration).toBe(TIMINGS.capture);
-    expect(steps[3]).toMatchObject({ kind: 'gauge', seat: 2, delta: 1, duration: TIMINGS.gauge });
+    expect(steps[3]).toMatchObject({
+      kind: 'gauge',
+      seat: 2,
+      delta: 1,
+      duration: TIMINGS.gauge,
+    });
     expect(steps[5]?.duration).toBe(TIMINGS.victory);
   });
 

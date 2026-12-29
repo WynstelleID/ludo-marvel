@@ -81,8 +81,7 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
         : `${faction.name} rolled ${step.value} — STUN breaks, the roll is consumed and the token stays put.`;
       buttonLabel = 'Resolving…';
     } else if (step.kind === 'duelDie') {
-      const actorFaction =
-        displayedState.players[step.seat]?.factionId ?? 'sentry';
+      const actorFaction = displayedState.players[step.seat]?.factionId ?? 'sentry';
       const actorName = FACTIONS[actorFaction].name;
       const roleLabel = step.role === 'defender' ? 'defense' : 'attack';
       caption = 'Defense duel';
@@ -188,8 +187,7 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
     }
   } else if (phase === 'skillTarget' && displayedState.pendingSkill) {
     dieValue = displayedState.pendingSkill.rollLimit;
-    caption =
-      displayedState.pendingSkill.rollLimit !== null ? 'D4 roll' : 'Targeting';
+    caption = displayedState.pendingSkill.rollLimit !== null ? 'D4 roll' : 'Targeting';
     statusText =
       displayedState.pendingSkill.rollLimit !== null
         ? `D4 rolled ${displayedState.pendingSkill.rollLimit} — select up to ${displayedState.pendingSkill.maxTargets} target${displayedState.pendingSkill.maxTargets === 1 ? '' : 's'} in the skill panel.`
@@ -334,8 +332,8 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
   const compactCaption = caption === 'Current roll' ? 'Roll' : caption;
   const indicatorActive = Boolean(
     phase === 'roll' &&
-      upcomingPreview &&
-      (upcomingPreview.dieType !== 'd6' || upcomingPreview.doomPassive),
+    upcomingPreview &&
+    (upcomingPreview.dieType !== 'd6' || upcomingPreview.doomPassive),
   );
   const dimmed =
     !rolling &&
@@ -363,39 +361,38 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
                   : buttonLabel === 'Roll Defense D6' || buttonLabel === 'Roll Attack D6'
                     ? 'Duel D6'
                     : buttonLabel === 'COM Rolling'
-                    ? 'COM'
-                    : caption.includes('rolling') || buttonLabel === 'Rolling…'
-                      ? 'Rolling'
-                      : 'Wait';
+                      ? 'COM'
+                      : caption.includes('rolling') || buttonLabel === 'Rolling…'
+                        ? 'Rolling'
+                        : 'Wait';
 
-  const compactStatusText =
-    pendingDiceInteraction
-      ? pendingDice?.kind === 'doomBonus'
-        ? 'Bonus D2'
-        : pendingDice?.kind === 'luckHex'
-          ? 'Luck Hex D6'
-          : 'Duel D6'
-      : isComputerTurn && !activeStep && phase !== 'gameOver'
-        ? phase === 'skillTarget'
+  const compactStatusText = pendingDiceInteraction
+    ? pendingDice?.kind === 'doomBonus'
+      ? 'Bonus D2'
+      : pendingDice?.kind === 'luckHex'
+        ? 'Luck Hex D6'
+        : 'Duel D6'
+    : isComputerTurn && !activeStep && phase !== 'gameOver'
+      ? phase === 'skillTarget'
+        ? 'Target'
+        : phase === 'move'
+          ? 'Moving'
+          : 'Thinking'
+      : phase === 'roll'
+        ? upcomingPreview?.doomPassive
+          ? 'D6 + D2'
+          : upcomingPreview?.mindHexCurse
+            ? 'D4 curse'
+            : 'Ready'
+        : phase === 'skillTarget'
           ? 'Target'
           : phase === 'move'
-            ? 'Moving'
-            : 'Thinking'
-        : phase === 'roll'
-          ? upcomingPreview?.doomPassive
-            ? 'D6 + D2'
-            : upcomingPreview?.mindHexCurse
-              ? 'D4 curse'
-              : 'Ready'
-          : phase === 'skillTarget'
-            ? 'Target'
-            : phase === 'move'
-              ? displayedState.rollHidden
-                ? 'Hidden'
-                : 'Move'
-              : phase === 'gameOver'
-                ? 'Done'
-                : statusText;
+            ? displayedState.rollHidden
+              ? 'Hidden'
+              : 'Move'
+            : phase === 'gameOver'
+              ? 'Done'
+              : statusText;
 
   const handleRoll = () => {
     void audioManager.unlock();
@@ -455,7 +452,9 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
           type="button"
           className="btn-roll-compact focus-ring"
           aria-disabled={!buttonActive}
-          disabled={pendingDiceInteraction ? pendingActorIsComputer : isComputerTurn || locked}
+          disabled={
+            pendingDiceInteraction ? pendingActorIsComputer : isComputerTurn || locked
+          }
           aria-label={buttonLabel}
           onClick={handleRoll}
         >
@@ -564,7 +563,9 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
           type="button"
           className="btn-primary focus-ring min-w-[122px] flex-none px-4 py-3 text-[11px] tracking-[0.1em]"
           aria-disabled={!buttonActive}
-          disabled={pendingDiceInteraction ? pendingActorIsComputer : isComputerTurn || locked}
+          disabled={
+            pendingDiceInteraction ? pendingActorIsComputer : isComputerTurn || locked
+          }
           aria-label={buttonLabel}
           onClick={handleRoll}
         >

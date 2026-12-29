@@ -6,13 +6,9 @@ import { useReducedMotion } from '../../hooks/useMediaQuery';
 import { useGameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
 import type { PresentationStep } from '../../game/presentation/timeline';
-import { createParticleTexture } from '../textures';
+import { getSharedParticleTexture } from '../textureCache';
 import { getTrayWorldPosition } from './trayLayout';
-import {
-  DICE_ZOOM_LIFT,
-  DICE_ZOOM_SCALE,
-  diceZoomEnvelope,
-} from './diceZoom';
+import { DICE_ZOOM_LIFT, DICE_ZOOM_SCALE, diceZoomEnvelope } from './diceZoom';
 
 const DIE_HALF = 0.34;
 // Tray contents live at the group's local origin; the root group is translated
@@ -224,6 +220,22 @@ function getDiceRollSpec(step: PresentationStep | null): DiceRollSpec | null {
   return null;
 }
 
+/**
+ * Dice overlay textures are small static labels (values 1-6, D2, "?"). Cache
+ * them by label/colour so each roll reuses a GPU texture instead of drawing a
+ * canvas and uploading a new texture mid-animation.
+ */
+const overlayTextureCache = new Map<string, THREE.CanvasTexture>();
+
+function getDieOverlayTexture(label: string, color: string): THREE.CanvasTexture {
+  const key = `${label}|${color}`;
+  const cached = overlayTextureCache.get(key);
+  if (cached) return cached;
+  const texture = createDieOverlayTexture(label, color);
+  overlayTextureCache.set(key, texture);
+  return texture;
+}
+
 function createDieOverlayTexture(label: string, color: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -267,6 +279,7 @@ export function Dice3D() {
   const pipMeshRef = useRef<THREE.InstancedMesh>(null);
   const overlayRef = useRef<THREE.Sprite>(null);
   const overlayTextureRef = useRef<THREE.CanvasTexture | null>(null);
+  // overlayTextureRef points at cached shared textures and is never disposed.
   const overlayLabelRef = useRef<string | null>(null);
   const overlayHiddenRef = useRef(false);
   const hiddenStepIdRef = useRef<string | null>(null);
@@ -276,7 +289,7 @@ export function Dice3D() {
   const lastStepIdRef = useRef<string | null>(null);
   const matchIdRef = useRef<string>('preview');
 
-  const glowTexture = useMemo(() => createParticleTexture(64), []);
+  const glowTexture = useMemo(() => getSharedParticleTexture(64), []);
   const overlayMaterial = useMemo(
     () =>
       new THREE.SpriteMaterial({
@@ -395,8 +408,8 @@ export function Dice3D() {
 
   useEffect(() => {
     return () => {
-      glowTexture.dispose();
-      overlayTextureRef.current?.dispose();
+      // glowTexture and overlayTextureRef point at shared cache textures:
+      // never dispose them.
       overlayTextureRef.current = null;
       overlayMaterial.dispose();
       dieBodyMaterial.dispose();
@@ -410,7 +423,6 @@ export function Dice3D() {
       glowMaterial.dispose();
     };
   }, [
-    glowTexture,
     overlayMaterial,
     dieBodyMaterial,
     pipMaterial,
@@ -453,7 +465,6 @@ export function Dice3D() {
       lastStepIdRef.current = null;
       overlayLabelRef.current = null;
       overlayHiddenRef.current = false;
-      overlayTextureRef.current?.dispose();
       overlayTextureRef.current = null;
       overlayMaterial.map = null;
       overlayMaterial.needsUpdate = true;
@@ -481,11 +492,11 @@ export function Dice3D() {
         shapeRef.current = diceRollSpec.shape;
         overlayLabelRef.current = diceRollSpec.label;
         overlayHiddenRef.current = diceRollSpec.hidden;
-        overlayTextureRef.current?.dispose();
-        overlayTextureRef.current = null;
+        // Overlay textures are cached (see getDieOverlayTexture) and shared, so
+        // they must never be disposed here.
         overlayMaterial.map = null;
         if (diceRollSpec.label) {
-          const texture = createDieOverlayTexture(
+          const texture = getDieOverlayTexture(
             diceRollSpec.label,
             diceRollSpec.labelColor,
           );
@@ -584,11 +595,7 @@ export function Dice3D() {
             TRAY_Z + driftZ,
           );
           const scale = 1 + Math.sin(t * Math.PI * 6) * 0.08;
-          overlay.scale.set(
-            0.72 * scale * zoomScale,
-            0.36 * scale * zoomScale,
-            1,
-          );
+          overlay.scale.set(0.72 * scale * zoomScale, 0.36 * scale * zoomScale, 1);
         }
       } else {
         if (overlay) overlay.visible = false;
@@ -609,7 +616,9 @@ export function Dice3D() {
       if (hasLabel) {
         overlay.position.set(
           TRAY_X,
-          REST_Y + (overlayHiddenRef.current ? 0.18 : 0.78) + Math.sin(now * 0.004) * 0.035,
+          REST_Y +
+            (overlayHiddenRef.current ? 0.18 : 0.78) +
+            Math.sin(now * 0.004) * 0.035,
           TRAY_Z,
         );
         const scale = 1 + Math.sin(now * 0.006) * 0.045;
