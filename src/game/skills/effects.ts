@@ -165,7 +165,7 @@ const THOU_SHALT_NOT_PASS: SkillEffectHandler = {
       addStatusEffect(
         state,
         {
-          type: 'disabledOneTurn',
+          type: 'stunned',
           targetSeat: target.seat,
           targetTokenId: target.id,
           sourceSeat: seat,

@@ -235,11 +235,11 @@ export const SKILL_CONFIG: Record<FactionId, Record<SkillType, SkillDefinition>>
       id: 'thor-thou-shalt-not-pass',
       factionId: 'thor',
       name: 'THOU SHALT NOT PASS!',
-      short: 'Roll D4, disable up to that many rivals',
+      short: 'Roll D4, stun up to that many rivals',
       description:
-        'Unleash the Thunder God. Roll a D4, then choose up to that many enemy tokens outside base and disable them for their owner next turn.',
+        'Unleash the Thunder God. Roll a D4, then choose up to that many enemy tokens outside base and STUN them. A stunned token cannot move; when its owner attempts to move it, the roll is consumed, STUN is removed, and the token stays in place until its next turn.',
       targetingPrompt:
-        'Choose up to your D4 result number of enemy tokens outside base to disable for one turn.',
+        'Choose up to your D4 result number of enemy tokens outside base to STUN.',
       skillType: 'ultimate',
       gaugeCost: 3,
       allowedPhases: ['roll'],
@@ -247,7 +247,7 @@ export const SKILL_CONFIG: Record<FactionId, Record<SkillType, SkillDefinition>>
       minTargets: 1,
       maxTargets: 4,
       effectDuration: 3000,
-      statusEffects: ['disabledOneTurn'],
+      statusEffects: ['stunned'],
       effectId: 'thor-thou-shalt-not-pass',
       animationId: 'thor-thou-shalt-not-pass',
       audioHandler: 'ultimate-thor',

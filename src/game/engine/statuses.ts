@@ -199,17 +199,6 @@ export function removeTokenStatuses(
   return targets.length;
 }
 
-export function expireDisabledForPlayer(
-  state: GameState,
-  seat: Seat,
-  events: GameEvent[],
-): void {
-  const targets = state.statusEffects.filter(
-    (status) => status.type === 'disabledOneTurn' && status.targetSeat === seat,
-  );
-  for (const status of targets) removeStatus(state, status, 'expired', events);
-}
-
 export function clearRollDataForPlayer(state: GameState, seat: Seat): void {
   for (const status of state.statusEffects) {
     if (

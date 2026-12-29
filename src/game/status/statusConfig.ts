@@ -4,7 +4,7 @@ export type StatusEffectType =
   | 'hiddenDiceResult'
   | 'luckHex'
   | 'twistingHex'
-  | 'disabledOneTurn'
+  | 'stunned'
   | 'mjolnirFlight'
   | 'sharedTileProtection';
 
@@ -14,7 +14,7 @@ export const ALL_STATUS_EFFECT_TYPES: StatusEffectType[] = [
   'hiddenDiceResult',
   'luckHex',
   'twistingHex',
-  'disabledOneTurn',
+  'stunned',
   'mjolnirFlight',
   'sharedTileProtection',
 ];
@@ -87,16 +87,19 @@ export const STATUS_EFFECT_CONFIG: Record<StatusEffectType, StatusEffectDefiniti
     expirationCondition: 'Removed if the token is captured or reaches home.',
     color: '#d946ef',
   },
-  disabledOneTurn: {
-    type: 'disabledOneTurn',
-    name: 'Disabled for One Turn',
-    description: 'The selected token cannot move during its owner next eligible turn.',
+  stunned: {
+    type: 'stunned',
+    name: 'Stunned',
+    description:
+      'The stunned token cannot move. When its owner attempts to move it, the roll is consumed, STUN is removed, and the token stays in place.',
     target: 'token',
-    triggerEvent: 'TURN_ENDED',
-    duration: '1 owner turn',
-    consumptionCondition: 'Expires when the owner completes their next eligible turn.',
-    expirationCondition: 'Removed at the end of that turn.',
-    color: '#94a3b8',
+    triggerEvent: 'MOVE_TOKEN',
+    duration: 'Until the token attempts to move',
+    consumptionCondition:
+      'Consumed when the owner attempts to move the token during the move phase.',
+    expirationCondition:
+      'Removed when the move attempt consumes the roll, or if the token is captured.',
+    color: '#7dd3fc',
   },
   mjolnirFlight: {
     type: 'mjolnirFlight',

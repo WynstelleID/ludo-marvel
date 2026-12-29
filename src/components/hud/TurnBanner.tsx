@@ -18,6 +18,7 @@ function getPhaseHint(
   activeStep: ActiveStep | null,
   selectedTokenId: string | null,
   hasValidMoves: boolean,
+  hasStunnedToken: boolean,
   doomPassive: boolean,
   mindHexCurse: boolean,
   computerTurn: boolean,
@@ -29,13 +30,19 @@ function getPhaseHint(
       case 'dice':
         return step.skillName
           ? `Rolling ultimate D4…`
-          : step.bonus
-            ? 'Rolling D6 + D2…'
-            : 'Rolling the dice…';
+          : step.bonusPending
+            ? 'Rolling D6…'
+            : step.bonus
+              ? step.dieType === 'd2'
+                ? 'Rolling bonus D2…'
+                : 'Rolling D6 + D2…'
+              : 'Rolling the dice…';
       case 'duelDie':
         return step.role === 'defender' ? 'Rolling defense D6…' : 'Rolling attack D6…';
       case 'luckHexRolled':
         return 'Luck Hex rolled';
+      case 'stunConsumed':
+        return 'STUN breaks — roll consumed';
       case 'move':
         return 'Advancing a token…';
       case 'capture':
@@ -65,14 +72,18 @@ function getPhaseHint(
     }
   }
   if (state.phase === 'pendingDice' && state.pendingDice) {
-    const actorSeat = getPendingDiceActorSeat(state.pendingDice);
+    const pending = state.pendingDice;
+    const actorSeat = getPendingDiceActorSeat(pending);
     const actor = state.players[actorSeat];
     const actorComputer = actor?.participantType === 'computer';
     if (actorComputer) return 'COM is resolving the dice…';
-    if (state.pendingDice.kind === 'luckHex') {
+    if (pending.kind === 'doomBonus') {
+      return 'There Is Only Doom — roll the bonus D2';
+    }
+    if (pending.kind === 'luckHex') {
       return 'Luck Hex — roll the additional D6';
     }
-    return state.pendingDice.defenderRoll === null
+    return pending.defenderRoll === null
       ? 'Defense duel — roll your D6'
       : 'Defense duel — roll the attack D6';
   }
@@ -96,6 +107,7 @@ function getPhaseHint(
     }
     if (state.rollHidden) return 'Hidden dice — pick a token to move';
     if (hasValidMoves) return 'Select a token to move';
+    if (hasStunnedToken) return 'Stunned — attempt a move to break STUN';
     if (state.dice !== null) {
       return state.diceBonus
         ? `Roll ${state.dice} (D6 ${state.diceBase ?? ''} + D2 ${state.diceBonus.value}) — no move`
@@ -133,12 +145,14 @@ export function TurnBanner({ compact = false }: { compact?: boolean }) {
   const palette = faction.palette;
   const isComputer = player.participantType === 'computer';
   const preview = getNextRollDiePreview(displayedState, seat);
+  const plainMoves = displayedMoves.filter((move) => !move.pendingStun);
   const hint = getPhaseHint(
     displayedState,
     locked,
     activeStep,
     selectedTokenId,
-    displayedMoves.length > 0,
+    plainMoves.length > 0,
+    displayedMoves.some((move) => move.pendingStun),
     preview.doomPassive,
     preview.mindHexCurse,
     isComputer,

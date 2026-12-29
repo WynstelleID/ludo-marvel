@@ -702,6 +702,7 @@ export function TokenLayer() {
       })}
       {selectedToken &&
       selectedMove &&
+      !selectedMove.pendingStun &&
       selectedFaction &&
       canInteract &&
       phase === 'move' &&

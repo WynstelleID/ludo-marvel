@@ -67,8 +67,8 @@ export function movementDiceForToken(
   return { value, reverse, luckHexPending, flightBonus };
 }
 
-export function isTokenDisabled(state: GameState, tokenId: string): boolean {
-  return hasTokenStatus(state, tokenId, 'disabledOneTurn');
+export function isTokenStunned(state: GameState, tokenId: string): boolean {
+  return hasTokenStatus(state, tokenId, 'stunned');
 }
 
 export function buildTokenMove(
@@ -134,7 +134,19 @@ export function computeValidMoves(
   const moves: ValidMove[] = [];
   for (const token of player.tokens) {
     if (token.progress >= FINISH_PROGRESS) continue;
-    if (isTokenDisabled(state, token.id)) continue;
+    if (isTokenStunned(state, token.id)) {
+      // A stunned token can be chosen to "attempt to move": the roll is
+      // consumed, STUN is removed and the token stays in place.
+      moves.push({
+        tokenId: token.id,
+        fromProgress: token.progress,
+        toProgress: token.progress,
+        path: [],
+        exitsBase: false,
+        pendingStun: true,
+      });
+      continue;
+    }
 
     const movement = movementDiceForToken(state, token, dice);
 

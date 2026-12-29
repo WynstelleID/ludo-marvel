@@ -258,8 +258,8 @@ function statusMessage(step: StatusStep, state: GameState): string {
       return `${sourceName}'s Flight of Mjolnir empowers ${tokenLabel} — next move adds D3!`;
     case 'skipNextTurn':
       return `${sourceName} commands ${targetPlayerName} to kneel — next turn skipped!`;
-    case 'disabledOneTurn':
-      return `${tokenLabel} is disabled for one turn.`;
+    case 'stunned':
+      return `${tokenLabel} is stunned — its next move attempt consumes the roll.`;
     case 'sharedTileProtection':
       return `${tokenLabel} is protected on a shared tile.`;
   }
@@ -293,10 +293,21 @@ function buildStepPresentation(
         notifications.push(
           makeNotification(`${name} rolls a hidden die!`, 'skill', faction),
         );
+      } else if (step.bonusPending) {
+        notifications.push(
+          makeNotification(
+            `${name} rolls D6: ${step.baseValue}. There Is Only Doom! — roll the bonus D2!`,
+            'success',
+            faction,
+          ),
+        );
       } else {
-        const baseText = step.bonus
-          ? `${name} rolls D6 (${step.baseValue}) + D2 (${step.bonus.value}) = ${step.value}!`
-          : `${name} rolls D${step.dieType.slice(1)}: ${step.value}.`;
+        const baseText =
+          step.bonus && step.dieType === 'd2'
+            ? `${name} rolls bonus D2: ${step.bonus.value} — total ${step.baseValue} + ${step.bonus.value} = ${step.value}!`
+            : step.bonus
+              ? `${name} rolls D6 (${step.baseValue}) + D2 (${step.bonus.value}) = ${step.value}!`
+              : `${name} rolls D${step.dieType.slice(1)}: ${step.value}.`;
         const tag = step.doomPassive
           ? ' There Is Only Doom!'
           : step.mindHexCurse
@@ -355,6 +366,27 @@ function buildStepPresentation(
         ),
       );
       audioManager.playDice(step.duration);
+      break;
+    }
+    case 'stunConsumed': {
+      const faction = displayedState.players[step.seat]?.factionId ?? 'doom';
+      const name = FACTIONS[faction].name;
+      const token = findToken(displayedState, step.tokenId);
+      const owner = token ? displayedState.players[token.seat] : null;
+      const tokenLabel =
+        token && owner
+          ? `${FACTIONS[owner.factionId].name} Token ${token.index + 1}`
+          : 'the stunned token';
+      notifications.push(
+        makeNotification(
+          step.hidden
+            ? `${name} attempts to move ${tokenLabel} — STUN consumes the hidden roll and the token stays put.`
+            : `${name} rolls ${step.value} — ${tokenLabel} is stunned; the roll is consumed, STUN is removed and the token stays put.`,
+          'skill',
+          faction,
+        ),
+      );
+      audioManager.playNoMoves();
       break;
     }
     case 'move': {

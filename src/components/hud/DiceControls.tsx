@@ -55,15 +55,31 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
       dieHidden = step.hidden;
       caption = step.skillName
         ? 'Ultimate D4'
-        : step.bonus
-          ? 'D6 + D2 rolling'
-          : `D${step.dieType.slice(1)} rolling`;
+        : step.bonusPending
+          ? 'D6 rolling'
+          : step.bonus
+            ? step.dieType === 'd2'
+              ? 'Bonus D2 rolling'
+              : 'D6 + D2 rolling'
+            : `D${step.dieType.slice(1)} rolling`;
       statusText = step.skillName
         ? `${faction.name} rolls D4 for ${step.skillName}…`
-        : step.bonus
-          ? `${faction.name} rolls D6 + D2 for There Is Only Doom!…`
-          : 'Dice in motion…';
+        : step.bonusPending
+          ? `${faction.name} rolls D6 for There Is Only Doom!…`
+          : step.bonus && step.dieType === 'd2'
+            ? `${faction.name} rolls the bonus D2 for There Is Only Doom!…`
+            : step.bonus
+              ? `${faction.name} rolls D6 + D2 for There Is Only Doom!…`
+              : 'Dice in motion…';
       buttonLabel = 'Rolling…';
+    } else if (step.kind === 'stunConsumed') {
+      dieHidden = step.hidden;
+      dieValue = step.hidden ? null : step.value;
+      caption = 'Stunned';
+      statusText = step.hidden
+        ? `${faction.name} attempts to move a stunned token — the hidden roll is consumed and the token stays put.`
+        : `${faction.name} rolled ${step.value} — STUN breaks, the roll is consumed and the token stays put.`;
+      buttonLabel = 'Resolving…';
     } else if (step.kind === 'duelDie') {
       const actorFaction =
         displayedState.players[step.seat]?.factionId ?? 'sentry';
@@ -180,7 +196,17 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
         : 'Choose skill targets, then confirm or cancel.';
     buttonLabel = 'Choose Target';
   } else if (phase === 'pendingDice' && pendingDice) {
-    if (pendingDice.kind === 'luckHex') {
+    if (pendingDice.kind === 'doomBonus') {
+      const actor = displayedState.players[pendingDice.seat];
+      const actorName = actor ? FACTIONS[actor.factionId].name : 'Doom';
+      dieHidden = displayedState.rollHidden;
+      dieValue = dieHidden ? null : pendingDice.baseValue;
+      caption = 'There Is Only Doom';
+      statusText = dieHidden
+        ? `${actorName}: roll the bonus D2 (the D6 roll is hidden).`
+        : `${actorName} rolled D6: ${pendingDice.baseValue}. Roll the bonus D2 manually and add it to the total.`;
+      buttonLabel = 'Roll Bonus D2';
+    } else if (pendingDice.kind === 'luckHex') {
       const actor = displayedState.players[pendingDice.seat];
       const actorName = actor ? FACTIONS[actor.factionId].name : 'The hexed player';
       dieHidden = displayedState.rollHidden;
@@ -330,11 +356,13 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
             ? 'Target'
             : buttonLabel === 'COM Turn'
               ? 'COM'
-              : buttonLabel === 'Roll Luck Hex'
-                ? 'Luck Hex'
-                : buttonLabel === 'Roll Defense D6' || buttonLabel === 'Roll Attack D6'
-                  ? 'Duel D6'
-                  : buttonLabel === 'COM Rolling'
+              : buttonLabel === 'Roll Bonus D2'
+                ? 'D2'
+                : buttonLabel === 'Roll Luck Hex'
+                  ? 'Luck Hex'
+                  : buttonLabel === 'Roll Defense D6' || buttonLabel === 'Roll Attack D6'
+                    ? 'Duel D6'
+                    : buttonLabel === 'COM Rolling'
                     ? 'COM'
                     : caption.includes('rolling') || buttonLabel === 'Rolling…'
                       ? 'Rolling'
@@ -342,9 +370,11 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
 
   const compactStatusText =
     pendingDiceInteraction
-      ? pendingDice?.kind === 'luckHex'
-        ? 'Luck Hex D6'
-        : 'Duel D6'
+      ? pendingDice?.kind === 'doomBonus'
+        ? 'Bonus D2'
+        : pendingDice?.kind === 'luckHex'
+          ? 'Luck Hex D6'
+          : 'Duel D6'
       : isComputerTurn && !activeStep && phase !== 'gameOver'
         ? phase === 'skillTarget'
           ? 'Target'

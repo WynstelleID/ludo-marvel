@@ -27,6 +27,8 @@ export interface DiceStep extends StepBase {
   hidden: boolean;
   doomPassive: boolean;
   mindHexCurse: boolean;
+  /** Doom's extra D2 still awaits a manual roll. */
+  bonusPending?: boolean;
   modifications: RollModification[];
   skillId?: string;
   skillName?: string;
@@ -50,6 +52,15 @@ export interface LuckHexRolledStep extends StepBase {
   originalValue: number;
   additionalValue: number;
   movementValue: number;
+}
+
+export interface StunConsumedStep extends StepBase {
+  kind: 'stunConsumed';
+  seat: Seat;
+  tokenId: string;
+  value: number;
+  hidden: boolean;
+  turnNumber: number;
 }
 
 export interface MoveStep extends StepBase {
@@ -177,6 +188,7 @@ export type PresentationStep =
   | DiceStep
   | DuelDieStep
   | LuckHexRolledStep
+  | StunConsumedStep
   | MoveStep
   | CaptureStep
   | FinishStep
@@ -229,10 +241,38 @@ export function expandEvents(events: GameEvent[], idPrefix = 'step'): Presentati
           hidden: event.hidden,
           doomPassive: event.doomPassive,
           mindHexCurse: event.mindHexCurse,
+          bonusPending: event.bonusPending,
           modifications: event.modifications,
         });
         break;
+      case 'DICE_BONUS_ROLLED':
+        push({
+          kind: 'dice',
+          duration: TIMINGS.dice,
+          seat: event.seat,
+          value: event.value,
+          baseValue: event.baseValue,
+          turnNumber: event.turnNumber,
+          dieType: 'd2',
+          bonus: event.bonus,
+          hidden: event.hidden,
+          doomPassive: true,
+          mindHexCurse: false,
+          modifications: [],
+        });
+        break;
       case 'LUCK_HEX_ROLL_REQUIRED':
+        break;
+      case 'STUN_CONSUMED':
+        push({
+          kind: 'stunConsumed',
+          duration: TIMINGS.luckHexNotice,
+          seat: event.seat,
+          tokenId: event.tokenId,
+          value: event.value,
+          hidden: event.hidden,
+          turnNumber: event.turnNumber,
+        });
         break;
       case 'LUCK_HEX_ROLLED':
         push({

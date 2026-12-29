@@ -27,7 +27,6 @@ import {
   addStatusEffect,
   awardGauge,
   clearRollDataForPlayer,
-  expireDisabledForPlayer,
   getTokenStatuses,
   hasPlayerStatus,
   hasSharedTileProtection,
@@ -129,7 +128,8 @@ function startNextTurn(
 
   events.push({ type: 'TURN_ENDED', seat: currentSeat });
   if (state.players[currentSeat]) {
-    expireDisabledForPlayer(state, currentSeat, events);
+    // STUN no longer expires at turn end: it stays on the token until its owner
+    // attempts to move it (see handleMoveToken's pendingStun branch).
     clearRollDataForPlayer(state, currentSeat);
   }
 
@@ -184,10 +184,10 @@ function handleRoll(state: GameState, rng: Rng): EngineResult {
   }
 
   const baseValue = rollDie(rng, DIE_SIDES[dieType]);
-  const bonus: DiceBonus | null = doomPassiveFlag
-    ? { dieType: 'd2', value: rollDie(rng, DIE_SIDES.d2) }
-    : null;
-  const value = baseValue + (bonus?.value ?? 0);
+  // Doom's extra D2 must be rolled manually by the player through pendingDice.
+  const bonusPending = doomPassiveFlag;
+  const bonus: DiceBonus | null = null;
+  const value = baseValue;
 
   const modifications: RollModification[] = [];
   for (const token of draftPlayer.tokens) {
@@ -227,9 +227,16 @@ function handleRoll(state: GameState, rng: Rng): EngineResult {
     hidden,
     doomPassive: doomPassiveFlag,
     mindHexCurse,
+    bonusPending,
     modifications,
     turnNumber: draft.turnNumber,
   });
+
+  if (bonusPending) {
+    draft.phase = 'pendingDice';
+    draft.pendingDice = { kind: 'doomBonus', seat, baseValue };
+    return { ok: true, state: draft, events };
+  }
 
   const moves = computeValidMoves(draft, seat, value, baseValue);
   if (moves.length === 0) {
@@ -268,6 +275,26 @@ function handleMoveToken(state: GameState, tokenId: string): EngineResult {
   const draft = cloneState(state);
   const events: GameEvent[] = [];
 
+  if (move.pendingStun) {
+    // Attempting to move a stunned token consumes the roll, breaks the STUN and
+    // leaves the token exactly where it was. The whole turn is spent: the token
+    // cannot move during this turn even on a natural 6, and its owner may move
+    // it normally on their next eligible turn.
+    const value = draft.dice ?? 0;
+    const hidden = draft.rollHidden;
+    removeTokenStatuses(draft, tokenId, 'consumed', events, ['stunned']);
+    events.push({
+      type: 'STUN_CONSUMED',
+      seat,
+      tokenId,
+      value,
+      hidden,
+      turnNumber: draft.turnNumber,
+    });
+    startNextTurn(draft, events, false, value, hidden);
+    return { ok: true, state: draft, events };
+  }
+
   if (move.pendingLuckHex) {
     draft.phase = 'pendingDice';
     draft.pendingSkill = null;
@@ -289,6 +316,8 @@ interface MoveResolutionContext {
   candidates: TokenVictim[];
   capturedVictims: TokenVictim[];
   mindHexSourceSeat: Seat | null;
+  /** True when a Sentry/Thor passive defense succeeded (defender rolled higher). */
+  passiveDefended: boolean;
 }
 
 function getDefensePassiveId(factionId: FactionId): DefensePassiveId | null {
@@ -348,6 +377,7 @@ function beginMoveResolution(
       candidates,
       capturedVictims: [],
       mindHexSourceSeat,
+      passiveDefended: false,
     },
     events,
   );
@@ -480,14 +510,19 @@ function finalizeMoveResolution(
   const hiddenRoll = draft.rollHidden;
   const baseDie = draft.diceBase ?? dice ?? 0;
   const rolledSix = baseDie === 6;
-  const stompExtraTurn = ctx.capturedVictims.length > 0;
+  // After a successful Sentry/Thor passive defense, the turn must advance
+  // normally: no rolled-6 or stomp extra turn may skip the opponent's next
+  // turn.
+  const extraTurn =
+    (rolledSix || ctx.capturedVictims.length > 0) && !ctx.passiveDefended;
+  const extraReason = rolledSix ? 'six' : 'stomp';
   startNextTurn(
     draft,
     events,
-    rolledSix || stompExtraTurn,
+    extraTurn,
     rolledSix ? 6 : (dice ?? 6),
     hiddenRoll,
-    rolledSix ? 'six' : 'stomp',
+    extraReason,
   );
   return { ok: true, state: draft, events };
 }
@@ -504,6 +539,52 @@ function handleRollPendingDice(state: GameState, rng: Rng): EngineResult {
   const draft = cloneState(state);
   const events: GameEvent[] = [];
   const draftPending = draft.pendingDice!;
+
+  if (draftPending.kind === 'doomBonus') {
+    const { seat, baseValue } = draftPending;
+    const player = draft.players[seat];
+    if (!player) {
+      draft.pendingDice = null;
+      draft.phase = 'roll';
+      return { ok: true, state: draft, events };
+    }
+    const hidden = draft.rollHidden;
+    const bonus: DiceBonus = { dieType: 'd2', value: rollDie(rng, DIE_SIDES.d2) };
+    const value = baseValue + bonus.value;
+    draft.dice = value;
+    draft.diceBonus = bonus;
+    draft.lastRoll = {
+      seat,
+      value,
+      baseValue,
+      dieType: draft.diceType ?? 'd6',
+      bonus,
+      hidden,
+    };
+    draft.pendingDice = null;
+    draft.phase = 'move';
+    events.push({
+      type: 'DICE_BONUS_ROLLED',
+      seat,
+      baseValue,
+      bonus,
+      value,
+      hidden,
+      turnNumber: draft.turnNumber,
+    });
+    const moves = computeValidMoves(draft, seat, value, baseValue);
+    if (moves.length === 0) {
+      events.push({ type: 'NO_VALID_MOVES', seat, value, hidden });
+      startNextTurn(
+        draft,
+        events,
+        baseValue === 6,
+        baseValue === 6 ? 6 : value,
+        hidden,
+      );
+    }
+    return { ok: true, state: draft, events };
+  }
 
   if (draftPending.kind === 'luckHex') {
     const { seat, tokenId } = draftPending;
@@ -604,6 +685,7 @@ function handleRollPendingDice(state: GameState, rng: Rng): EngineResult {
     candidates: draftPending.queue,
     capturedVictims: draftPending.capturedVictims,
     mindHexSourceSeat: draftPending.mindHexSourceSeat,
+    passiveDefended: defended,
   };
   draft.pendingDice = null;
 

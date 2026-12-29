@@ -12,7 +12,7 @@ interface TokenStatusPanelProps {
 const COMPACT_EFFECT_LABEL: Record<StatusEffectType, string> = {
   luckHex: 'LUCK',
   twistingHex: 'TWIST',
-  disabledOneTurn: 'LOCK',
+  stunned: 'STUN',
   mjolnirFlight: 'D3',
   sharedTileProtection: 'SHARE',
   skipNextTurn: 'SKIP',
@@ -85,7 +85,9 @@ export function TokenStatusPanel({ variant = 'full' }: TokenStatusPanelProps) {
         {player.tokens.map((token) => {
           const status = getTokenStatus(displayedState, token);
           const selected = selectedTokenId === token.id;
-          const canMove = validMoves.some((move) => move.tokenId === token.id);
+          const tokenMove = validMoves.find((move) => move.tokenId === token.id);
+          const canMove = Boolean(tokenMove);
+          const stunAttempt = Boolean(tokenMove?.pendingStun);
           const effectColor = status.effects[0]?.color ?? null;
           const effectText = status.effects.map((effect) => effect.detail).join('. ');
           return (
@@ -123,16 +125,22 @@ export function TokenStatusPanel({ variant = 'full' }: TokenStatusPanelProps) {
                 </span>
                 <span
                   className={`truncate text-[8px] font-bold uppercase tracking-wide ${
-                    status.kind === 'finished' ? 'text-emerald-300/85' : 'text-slate-400'
+                    status.kind === 'finished'
+                      ? 'text-emerald-300/85'
+                      : stunAttempt
+                        ? 'text-sky-300'
+                        : 'text-slate-400'
                   }`}
                 >
-                  {status.kind === 'finished'
-                    ? 'Home'
-                    : status.kind === 'base'
-                      ? 'Base'
-                      : status.kind === 'homeLane'
-                        ? 'Lane'
-                        : 'Track'}
+                  {stunAttempt
+                    ? 'Stun'
+                    : status.kind === 'finished'
+                      ? 'Home'
+                      : status.kind === 'base'
+                        ? 'Base'
+                        : status.kind === 'homeLane'
+                          ? 'Lane'
+                          : 'Track'}
                 </span>
               </div>
               <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/[0.09]">
@@ -169,7 +177,9 @@ export function TokenStatusPanel({ variant = 'full' }: TokenStatusPanelProps) {
         {player.tokens.map((token) => {
           const status = getTokenStatus(displayedState, token);
           const selected = selectedTokenId === token.id;
-          const canMove = validMoves.some((move) => move.tokenId === token.id);
+          const tokenMove = validMoves.find((move) => move.tokenId === token.id);
+          const canMove = Boolean(tokenMove);
+          const stunAttempt = Boolean(tokenMove?.pendingStun);
           const effectColor = status.effects[0]?.color ?? null;
           const effectText = status.effects.map((effect) => effect.detail).join('. ');
           return (
@@ -227,13 +237,15 @@ export function TokenStatusPanel({ variant = 'full' }: TokenStatusPanelProps) {
                         : { color: canMove || selected ? palette.accent : '#7f8da8' }
                     }
                   >
-                    {selected
-                      ? 'Selected'
-                      : canMove
-                        ? 'Move'
-                        : status.kind === 'finished'
-                          ? 'Home'
-                          : ''}
+                    {stunAttempt
+                      ? 'Break STUN'
+                      : selected
+                        ? 'Selected'
+                        : canMove
+                          ? 'Move'
+                          : status.kind === 'finished'
+                            ? 'Home'
+                            : ''}
                   </span>
                 </span>
                 <span className="mt-1 block h-1 overflow-hidden rounded-full bg-white/[0.08]">

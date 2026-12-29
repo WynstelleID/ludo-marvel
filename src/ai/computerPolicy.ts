@@ -129,6 +129,9 @@ export function scoreComputerMove(
   seat: Seat,
   move: ValidMove,
 ): number {
+  // A STUN move attempt consumes the roll without moving: only pick it when no
+  // other legal move exists.
+  if (move.pendingStun) return -100000;
   let score = 0;
   if (move.toProgress === FINISH_PROGRESS) score += 10000;
   if (move.exitsBase) score += 220;

@@ -140,7 +140,7 @@ describe('presentation timeline expansion', () => {
       {
         type: 'STATUS_APPLIED',
         statusId: 'status-silent',
-        effectType: 'disabledOneTurn',
+        effectType: 'stunned',
         targetSeat: 2,
         targetTokenId: 's2-t0',
         silent: true,
@@ -293,6 +293,60 @@ describe('presentation timeline expansion', () => {
     });
     expect(steps[3]).toMatchObject({ noticeType: 'noMoves', hidden: true });
     expect(steps[4]).toMatchObject({ noticeType: 'extraTurn', value: 6 });
+  });
+
+  it('maps the manual Doom bonus D2 roll and STUN consumption steps', () => {
+    const steps = expandEvents(
+      [
+        {
+          type: 'DICE_ROLLED',
+          seat: 0,
+          value: 5,
+          baseValue: 5,
+          dieType: 'd6',
+          bonus: null,
+          hidden: false,
+          doomPassive: true,
+          mindHexCurse: false,
+          bonusPending: true,
+          modifications: [],
+          turnNumber: 1,
+        },
+        {
+          type: 'DICE_BONUS_ROLLED',
+          seat: 0,
+          baseValue: 5,
+          bonus: { dieType: 'd2', value: 2 },
+          value: 7,
+          hidden: false,
+          turnNumber: 1,
+        },
+        {
+          type: 'STUN_CONSUMED',
+          seat: 2,
+          tokenId: 's2-t0',
+          value: 4,
+          hidden: false,
+          turnNumber: 2,
+        },
+      ],
+      'bonus',
+    );
+    expect(steps.map((step) => step.kind)).toEqual(['dice', 'dice', 'stunConsumed']);
+    expect(steps[0]).toMatchObject({ bonusPending: true, doomPassive: true });
+    expect(steps[1]).toMatchObject({
+      dieType: 'd2',
+      bonus: { dieType: 'd2', value: 2 },
+      value: 7,
+      baseValue: 5,
+      doomPassive: true,
+    });
+    expect(steps[2]).toMatchObject({
+      seat: 2,
+      tokenId: 's2-t0',
+      value: 4,
+      hidden: false,
+    });
   });
 
   it('gives base-exit moves a fixed hop duration', () => {

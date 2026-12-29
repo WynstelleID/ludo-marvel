@@ -11,7 +11,7 @@ import type { StatusEffectType } from '../../game/status/statusConfig';
 const TOKEN_STATUS_COLORS: Partial<Record<StatusEffectType, string>> = {
   luckHex: '#ff6b7a',
   twistingHex: '#d946ef',
-  disabledOneTurn: '#94a3b8',
+  stunned: '#7dd3fc',
   mjolnirFlight: '#5fe0ff',
   sharedTileProtection: '#ffe08a',
 };
@@ -19,7 +19,7 @@ const TOKEN_STATUS_COLORS: Partial<Record<StatusEffectType, string>> = {
 export type TokenStatusMaterialType =
   | 'luckHex'
   | 'twistingHex'
-  | 'disabledOneTurn'
+  | 'stunned'
   | 'mjolnirFlight'
   | 'sharedTileProtection';
 
@@ -228,7 +228,7 @@ export function createTokenAssets(): TokenAssets {
   const statusMaterials: Record<TokenStatusMaterialType, THREE.MeshBasicMaterial> = {
     luckHex: statusMaterial(TOKEN_STATUS_COLORS.luckHex!),
     twistingHex: statusMaterial(TOKEN_STATUS_COLORS.twistingHex!),
-    disabledOneTurn: statusMaterial(TOKEN_STATUS_COLORS.disabledOneTurn!),
+    stunned: statusMaterial(TOKEN_STATUS_COLORS.stunned!),
     mjolnirFlight: statusMaterial(TOKEN_STATUS_COLORS.mjolnirFlight!),
     sharedTileProtection: statusMaterial(TOKEN_STATUS_COLORS.sharedTileProtection!),
   };

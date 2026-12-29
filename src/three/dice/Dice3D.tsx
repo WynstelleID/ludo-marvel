@@ -177,12 +177,13 @@ function getDiceRollSpec(step: PresentationStep | null): DiceRollSpec | null {
       };
     }
     if (step.bonus) {
-      // Doom's D6 + D2: the die shows the D6 face, the overlay shows the total.
+      // Doom's D6 + D2: the die shows the D6 face (or the D2 face for the
+      // manual bonus roll), the overlay shows the combined total.
       return {
         label: String(step.value),
         labelColor: '#b8ffd3',
         hidden: false,
-        faceValue: step.baseValue,
+        faceValue: step.dieType === 'd2' ? step.bonus.value : step.baseValue,
         seed: step.value,
         turnNumber: step.turnNumber,
         shape: 'd6',

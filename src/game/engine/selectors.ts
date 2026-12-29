@@ -52,7 +52,7 @@ const TOKEN_EFFECT_TEXT: Partial<
 > = {
   luckHex: { label: 'Luck Hex', detail: 'Next move uses smaller of 2 D6' },
   twistingHex: { label: 'Twisting Hex', detail: 'Next move goes backward' },
-  disabledOneTurn: { label: 'Disabled', detail: 'Cannot move this turn' },
+  stunned: { label: 'Stunned', detail: 'Move attempt consumes the roll' },
   mjolnirFlight: { label: 'Mjolnir Flight', detail: 'Next move adds D3' },
   sharedTileProtection: { label: 'Shared Tile', detail: 'Protected from stomp' },
 };
@@ -241,7 +241,9 @@ export function getSingleAutoMove(state: GameState): ValidMove | null {
   const moves = getValidMovesForState(state);
   if (moves.length !== 1) return null;
   const move = moves[0]!;
-  if (move.pendingLuckHex) return null;
+  // Luck Hex extra rolls and STUN move attempts always stay deliberate manual
+  // interactions.
+  if (move.pendingLuckHex || move.pendingStun) return null;
   return move;
 }
 

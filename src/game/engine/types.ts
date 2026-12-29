@@ -27,6 +27,12 @@ export interface PendingLuckHex {
   seat: Seat;
 }
 
+export interface PendingDoomBonus {
+  kind: 'doomBonus';
+  seat: Seat;
+  baseValue: number;
+}
+
 export interface PendingDefenseDuel {
   kind: 'defenseDuel';
   passiveId: DefensePassiveId;
@@ -43,10 +49,10 @@ export interface PendingDefenseDuel {
   mindHexSourceSeat: Seat | null;
 }
 
-export type PendingDice = PendingLuckHex | PendingDefenseDuel;
+export type PendingDice = PendingLuckHex | PendingDefenseDuel | PendingDoomBonus;
 
 export function getPendingDiceActorSeat(pending: PendingDice): Seat {
-  if (pending.kind === 'luckHex') return pending.seat;
+  if (pending.kind === 'luckHex' || pending.kind === 'doomBonus') return pending.seat;
   return pending.defenderRoll === null ? pending.defenderSeat : pending.attackerSeat;
 }
 
@@ -147,6 +153,8 @@ export interface ValidMove {
   exitsBase: boolean;
   reverse?: boolean;
   pendingLuckHex?: boolean;
+  /** Selecting this move consumes the roll to break STUN without moving. */
+  pendingStun?: boolean;
 }
 
 export interface TokenVictim {
@@ -179,7 +187,18 @@ export type GameEvent =
       hidden: boolean;
       doomPassive: boolean;
       mindHexCurse: boolean;
+      /** True when Doom's D2 bonus still requires a manual roll. */
+      bonusPending?: boolean;
       modifications: RollModification[];
+      turnNumber: number;
+    }
+  | {
+      type: 'DICE_BONUS_ROLLED';
+      seat: Seat;
+      baseValue: number;
+      bonus: DiceBonus;
+      value: number;
+      hidden: boolean;
       turnNumber: number;
     }
   | {
@@ -335,6 +354,14 @@ export type GameEvent =
       fromProgress: number;
       toProgress: number;
       path: number[];
+    }
+  | {
+      type: 'STUN_CONSUMED';
+      seat: Seat;
+      tokenId: string;
+      value: number;
+      hidden: boolean;
+      turnNumber: number;
     }
   | {
       type: 'SKILL_TOKEN_RETURNED';
