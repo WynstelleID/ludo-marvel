@@ -89,13 +89,13 @@ function PortraitDock({
   return (
     <div
       data-hud-bottom
-      className="mobile-dock pointer-events-auto fixed inset-x-0 bottom-0 z-20 px-2.5"
+      className="mobile-dock pointer-events-none fixed inset-x-0 bottom-0 z-20 px-2.5"
     >
       {/* Gameplay/utility buttons sit above the action bar in portrait. */}
       <div className="mx-auto mb-1.5 flex max-w-[620px] items-center justify-end gap-1.5 px-0.5">
         <HudUtilities compact onResetCamera={onResetCamera} onPause={onPause} />
       </div>
-      <div className="glass-panel mx-auto max-w-[620px] rounded-t-[24px] rounded-b-none border-b-0 p-2.5">
+      <div className="glass-panel pointer-events-auto mx-auto max-w-[620px] rounded-t-[24px] rounded-b-none border-b-0 p-2.5">
         <TokenStatusPanel variant="compact" />
         <div className="mt-2 flex items-stretch gap-2">
           <SkillButton variant="compact" />
@@ -110,9 +110,9 @@ function LandscapeDock() {
   return (
     <div
       data-hud-bottom
-      className="pointer-events-auto fixed inset-x-0 bottom-0 z-20 px-2.5 pb-2"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-20 px-2.5 pb-2"
     >
-      <div className="glass-panel mx-auto flex max-w-[880px] items-stretch gap-2 rounded-2xl p-2">
+      <div className="glass-panel pointer-events-auto mx-auto flex max-w-[880px] items-stretch gap-2 rounded-2xl p-2">
         <SkillButton variant="compact" />
         <DiceControls variant="compact" />
       </div>
@@ -127,14 +127,14 @@ function DesktopHud() {
         data-hud-bottom
         className="pointer-events-none absolute inset-x-0 bottom-0 px-5 pb-5 xl:px-8"
       >
-        <div className="pointer-events-auto mx-auto grid w-full max-w-[1480px] grid-cols-[270px_minmax(320px,1fr)_290px] items-end gap-4">
-          <div className="glass-panel w-full justify-self-start rounded-2xl p-3.5">
+        <div className="pointer-events-none mx-auto grid w-full max-w-[1480px] grid-cols-[270px_minmax(320px,1fr)_290px] items-end gap-4">
+          <div className="glass-panel pointer-events-auto w-full justify-self-start rounded-2xl p-3.5">
             <TokenStatusPanel variant="full" />
           </div>
-          <div className="glass-panel w-full max-w-[400px] justify-self-center rounded-2xl p-3.5">
+          <div className="glass-panel pointer-events-auto w-full max-w-[400px] justify-self-center rounded-2xl p-3.5">
             <DiceControls variant="full" />
           </div>
-          <div className="glass-panel w-full max-w-[290px] justify-self-end rounded-2xl p-3.5">
+          <div className="glass-panel pointer-events-auto w-full max-w-[290px] justify-self-end rounded-2xl p-3.5">
             <SkillButton variant="full" />
           </div>
         </div>
