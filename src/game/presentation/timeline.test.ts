@@ -298,6 +298,30 @@ describe('presentation timeline expansion', () => {
     expect(steps[4]).toMatchObject({ noticeType: 'extraTurn', value: 6 });
   });
 
+  it('maps the manual Flight of Mjolnir D3 roll into its own step', () => {
+    const steps = expandEvents(
+      [
+        {
+          type: 'MJOLNIR_FLIGHT_ROLLED',
+          seat: 0,
+          tokenId: 's0-t0',
+          value: 3,
+          dieType: 'd3',
+          turnNumber: 2,
+        },
+      ],
+      'mjolnir',
+    );
+    expect(steps.map((step) => step.kind)).toEqual(['mjolnirRolled']);
+    expect(steps[0]).toMatchObject({
+      kind: 'mjolnirRolled',
+      seat: 0,
+      tokenId: 's0-t0',
+      value: 3,
+      duration: TIMINGS.dice,
+    });
+  });
+
   it('carries the finish extra-roll reason onto the extra turn notice', () => {
     const steps = expandEvents(
       [

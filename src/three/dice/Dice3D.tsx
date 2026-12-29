@@ -217,6 +217,17 @@ function getDiceRollSpec(step: PresentationStep | null): DiceRollSpec | null {
       shape: 'd6',
     };
   }
+  if (step.kind === 'mjolnirRolled') {
+    return {
+      label: String(step.value),
+      labelColor: '#9fe8ff',
+      hidden: false,
+      faceValue: step.value,
+      seed: step.value,
+      turnNumber: step.turnNumber,
+      shape: 'd6',
+    };
+  }
   return null;
 }
 

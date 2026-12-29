@@ -96,6 +96,13 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
       caption = 'Luck Hex';
       statusText = `Original ${step.originalValue} vs Luck Hex ${step.additionalValue} — moving ${step.movementValue}.`;
       buttonLabel = 'Resolving…';
+    } else if (step.kind === 'mjolnirRolled') {
+      const actorFaction = displayedState.players[step.seat]?.factionId ?? 'thor';
+      const actorName = FACTIONS[actorFaction].name;
+      dieValue = step.value;
+      caption = 'Flight of Mjolnir';
+      statusText = `${actorName} rolled D3: ${step.value} — added to the boosted token's next move.`;
+      buttonLabel = 'Resolving…';
     } else if (step.kind === 'notice' && step.value !== undefined) {
       dieHidden = Boolean(step.hidden);
       dieValue = dieHidden ? null : step.value;
@@ -221,6 +228,13 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
         ? `${actorName}: roll the Luck Hex D6 (the original roll is hidden).`
         : `${actorName}: roll the additional Luck Hex D6 — original roll ${displayedState.dice ?? '?'}, movement uses the lower value.`;
       buttonLabel = 'Roll Luck Hex';
+    } else if (pendingDice.kind === 'mjolnirFlight') {
+      const actor = displayedState.players[pendingDice.seat];
+      const actorName = actor ? FACTIONS[actor.factionId].name : 'Thor';
+      dieValue = null;
+      caption = 'Flight of Mjolnir';
+      statusText = `${actorName}: roll the D3 for Flight of Mjolnir — the result is added to the boosted token's next move.`;
+      buttonLabel = 'Roll Mjolnir D3';
     } else {
       const isDefenderTurn = pendingDice.defenderRoll === null;
       const actorSeat = isDefenderTurn
@@ -367,22 +381,26 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
                 ? 'D2'
                 : buttonLabel === 'Roll Luck Hex'
                   ? 'Luck Hex'
-                  : buttonLabel === 'Roll Defense D6'
-                    ? 'Defend'
-                    : buttonLabel === 'Roll Attack D6'
-                      ? 'Attack'
-                      : buttonLabel === 'COM Rolling'
-                        ? 'COM'
-                        : caption.includes('rolling') || buttonLabel === 'Rolling…'
-                          ? 'Rolling'
-                          : 'Wait';
+                  : buttonLabel === 'Roll Mjolnir D3'
+                    ? 'D3'
+                    : buttonLabel === 'Roll Defense D6'
+                      ? 'Defend'
+                      : buttonLabel === 'Roll Attack D6'
+                        ? 'Attack'
+                        : buttonLabel === 'COM Rolling'
+                          ? 'COM'
+                          : caption.includes('rolling') || buttonLabel === 'Rolling…'
+                            ? 'Rolling'
+                            : 'Wait';
 
   const compactStatusText = pendingDiceInteraction
     ? pendingDice?.kind === 'doomBonus'
       ? 'Bonus D2'
       : pendingDice?.kind === 'luckHex'
         ? 'Luck Hex D6'
-        : 'Duel D6'
+        : pendingDice?.kind === 'mjolnirFlight'
+          ? 'Mjolnir D3'
+          : 'Duel D6'
     : isComputerTurn && !activeStep && phase !== 'gameOver'
       ? phase === 'skillTarget'
         ? 'Target'

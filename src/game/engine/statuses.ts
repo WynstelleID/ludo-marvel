@@ -201,10 +201,9 @@ export function clearRollDataForPlayer(state: GameState, seat: Seat): void {
       status.targetSeat === seat &&
       status.targetTokenId !== undefined &&
       status.data &&
-      (status.type === 'luckHex' || status.type === 'mjolnirFlight')
+      status.type === 'luckHex'
     ) {
       delete status.data.extraRoll;
-      delete status.data.bonusRoll;
     }
   }
 }

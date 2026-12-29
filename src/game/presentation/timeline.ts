@@ -54,6 +54,14 @@ export interface LuckHexRolledStep extends StepBase {
   movementValue: number;
 }
 
+export interface MjolnirFlightRolledStep extends StepBase {
+  kind: 'mjolnirRolled';
+  seat: Seat;
+  tokenId: string;
+  value: number;
+  turnNumber: number;
+}
+
 export interface StunConsumedStep extends StepBase {
   kind: 'stunConsumed';
   seat: Seat;
@@ -188,6 +196,7 @@ export type PresentationStep =
   | DiceStep
   | DuelDieStep
   | LuckHexRolledStep
+  | MjolnirFlightRolledStep
   | StunConsumedStep
   | MoveStep
   | CaptureStep
@@ -283,6 +292,16 @@ export function expandEvents(events: GameEvent[], idPrefix = 'step'): Presentati
           originalValue: event.originalValue,
           additionalValue: event.additionalValue,
           movementValue: event.movementValue,
+        });
+        break;
+      case 'MJOLNIR_FLIGHT_ROLLED':
+        push({
+          kind: 'mjolnirRolled',
+          duration: TIMINGS.dice,
+          seat: event.seat,
+          tokenId: event.tokenId,
+          value: event.value,
+          turnNumber: event.turnNumber,
         });
         break;
       case 'DUEL_DIE_ROLLED':

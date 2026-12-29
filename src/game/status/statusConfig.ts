@@ -106,9 +106,10 @@ export const STATUS_EFFECT_CONFIG: Record<StatusEffectType, StatusEffectDefiniti
   mjolnirFlight: {
     type: 'mjolnirFlight',
     name: 'Flight of Mjolnir',
-    description: 'The next movement of this token adds a D3 roll to its dice result.',
+    description:
+      'The boosted token adds its manually rolled D3 result to its next movement.',
     target: 'token',
-    triggerEvent: 'DICE_ROLLED',
+    triggerEvent: 'ROLL_PENDING_DICE',
     duration: 'Until the token moves',
     consumptionCondition: 'Consumed after the token completes a move.',
     expirationCondition: 'Removed if the token is captured or reaches home.',

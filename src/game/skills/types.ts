@@ -6,6 +6,7 @@ import type {
   GameEvent,
   GamePhase,
   GameState,
+  PendingDice,
   PlayerState,
   Rng,
   Seat,
@@ -44,9 +45,16 @@ export interface SkillContext {
   rng: Rng;
 }
 
+export interface SkillEffectResult {
+  state: GameState;
+  events: GameEvent[];
+  /** Manual dice roll the affected player must resolve before the turn continues. */
+  followUpPendingDice?: PendingDice;
+}
+
 export interface SkillEffectHandler {
   validate?: (context: SkillContext) => GameError | null;
-  apply: (context: SkillContext) => { state: GameState; events: GameEvent[] };
+  apply: (context: SkillContext) => SkillEffectResult;
 }
 
 export type SkillSet = Record<SkillType, SkillDefinition>;

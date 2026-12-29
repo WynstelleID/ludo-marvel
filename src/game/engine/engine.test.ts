@@ -1400,13 +1400,39 @@ describe('Thor skills', () => {
     );
     expect(confirmed.state.players[0]?.gauge).toBe(0);
     expect(getTokenStatuses(confirmed.state, 's0-t0', 'mjolnirFlight')).toHaveLength(1);
-    expect(confirmed.state.phase).toBe('roll');
+    // The D3 is never auto-rolled: the boosted token's owner must roll it.
+    expect(confirmed.state.phase).toBe('pendingDice');
+    expect(confirmed.state.pendingDice).toEqual({
+      kind: 'mjolnirFlight',
+      tokenId: 's0-t0',
+      seat: 0,
+    });
+    expect(eventsOf(confirmed.events, 'MJOLNIR_FLIGHT_ROLLED')).toHaveLength(0);
     expect(getActiveSeat(confirmed.state)).toBe(0);
 
-    const rolled = ok(reduce(confirmed.state, { type: 'ROLL' }, scriptedRng([4, 2])));
-    expect(eventsOf(rolled.events, 'DICE_ROLLED')[0]?.modifications).toEqual([
-      { tokenId: 's0-t0', type: 'mjolnirFlight', dieType: 'd3', value: 2 },
-    ]);
+    // The main roll cannot happen before the manual D3 resolves.
+    const rollTooEarly = reduce(confirmed.state, { type: 'ROLL' }, scriptedRng([4]));
+    expect(rollTooEarly.ok).toBe(false);
+    if (!rollTooEarly.ok) expect(rollTooEarly.code).toBe('WRONG_PHASE');
+
+    const flightRolled = ok(
+      reduce(confirmed.state, { type: 'ROLL_PENDING_DICE' }, scriptedRng([2])),
+    );
+    expect(eventsOf(flightRolled.events, 'MJOLNIR_FLIGHT_ROLLED')[0]).toMatchObject({
+      seat: 0,
+      tokenId: 's0-t0',
+      dieType: 'd3',
+      value: 2,
+    });
+    expect(flightRolled.state.phase).toBe('roll');
+    expect(flightRolled.state.pendingDice).toBeNull();
+    expect(getTokenStatuses(flightRolled.state, 's0-t0', 'mjolnirFlight')).toHaveLength(
+      1,
+    );
+    // The D3 result is applied once and never re-rolled by the main roll.
+    const rolled = ok(reduce(flightRolled.state, { type: 'ROLL' }, scriptedRng([4])));
+    expect(eventsOf(rolled.events, 'DICE_ROLLED')[0]?.modifications).toEqual([]);
+    expect(eventsOf(rolled.events, 'MJOLNIR_FLIGHT_ROLLED')).toHaveLength(0);
     const moves = computeValidMoves(rolled.state, 0, 4);
     expect(moves.find((m) => m.tokenId === 's0-t0')).toMatchObject({
       fromProgress: 10,
@@ -1423,6 +1449,57 @@ describe('Thor skills', () => {
     expect(moved.state.players[0]?.tokens[0]?.progress).toBe(16);
     expect(moved.state.players[0]?.tokens[1]?.progress).toBe(20);
     expect(getTokenStatuses(moved.state, 's0-t0', 'mjolnirFlight')).toHaveLength(0);
+  });
+
+  it('FLIGHT OF MJOLNIR keeps the manually rolled D3 until the boosted token moves', () => {
+    const state = createMatch(['thor', 'doom'], 'mjolnir-persist');
+    state.players[0]!.gauge = 1;
+    setProgress(state, 0, 0, 10);
+    setProgress(state, 0, 1, 5);
+    const begin = ok(
+      reduce(state, { type: 'BEGIN_SKILL', skillType: 'active' }, scriptedRng([])),
+    );
+    const confirmed = ok(
+      reduce(
+        begin.state,
+        { type: 'CONFIRM_SKILL', targetTokenIds: ['s0-t0'] },
+        scriptedRng([]),
+      ),
+    );
+    const flightRolled = ok(
+      reduce(confirmed.state, { type: 'ROLL_PENDING_DICE' }, scriptedRng([3])),
+    );
+    // The D3 roll is consumed exactly once; a second pending roll is rejected.
+    const repeated = reduce(
+      flightRolled.state,
+      { type: 'ROLL_PENDING_DICE' },
+      scriptedRng([1]),
+    );
+    expect(repeated.ok).toBe(false);
+    if (!repeated.ok) expect(repeated.code).toBe('NO_PENDING_DICE');
+
+    // Move the other token this turn: the boosted token keeps its +3 for later.
+    const rolled = ok(reduce(flightRolled.state, { type: 'ROLL' }, scriptedRng([2])));
+    const movedOther = ok(
+      reduce(rolled.state, { type: 'MOVE_TOKEN', tokenId: 's0-t1' }, scriptedRng([])),
+    );
+    expect(movedOther.state.players[0]?.tokens[1]?.progress).toBe(7);
+    expect(getTokenStatuses(movedOther.state, 's0-t0', 'mjolnirFlight')).toHaveLength(1);
+
+    // Doom has no legal move and passes back to Thor.
+    const doomRoll = ok(reduce(movedOther.state, { type: 'ROLL' }, scriptedRng([3])));
+    expect(doomRoll.state.order[doomRoll.state.activeIndex]).toBe(0);
+    expect(doomRoll.state.phase).toBe('roll');
+
+    // On Thor's next turn, the main roll still does not re-roll the D3, and
+    // the boosted token's move still uses the manually rolled +3.
+    const nextRoll = ok(reduce(doomRoll.state, { type: 'ROLL' }, scriptedRng([2])));
+    expect(nextRoll.state.pendingDice).toBeNull();
+    expect(eventsOf(nextRoll.events, 'MJOLNIR_FLIGHT_ROLLED')).toHaveLength(0);
+    const boosted = computeValidMoves(nextRoll.state, 0, 2).find(
+      (m) => m.tokenId === 's0-t0',
+    );
+    expect(boosted).toMatchObject({ fromProgress: 10, toProgress: 15 });
   });
 
   it('THOU SHALT NOT PASS rolls D4, limits selection, costs 3 Gauge, and applies STUN that is only removed by a move attempt', () => {
@@ -1663,19 +1740,24 @@ describe('status effect combinations', () => {
       { type: 'twistingHex', targetSeat: 0, targetTokenId: 's0-t0', sourceSeat: 2 },
       dummyEvents,
     );
+    // Simulate a D3 already rolled manually for the Flight of Mjolnir status.
     addStatusEffect(
       state,
-      { type: 'mjolnirFlight', targetSeat: 0, targetTokenId: 's0-t0', sourceSeat: 0 },
+      {
+        type: 'mjolnirFlight',
+        targetSeat: 0,
+        targetTokenId: 's0-t0',
+        sourceSeat: 0,
+        data: { bonusRoll: 2 },
+      },
       dummyEvents,
     );
 
-    const rolled = ok(reduce(state, { type: 'ROLL' }, scriptedRng([5, 2])));
+    const rolled = ok(reduce(state, { type: 'ROLL' }, scriptedRng([5])));
     const diceEvent = eventsOf(rolled.events, 'DICE_ROLLED')[0]!;
     expect(diceEvent.value).toBe(5);
-    // Only the Flight of Mjolnir D3 auto-rolls with the main roll; Luck Hex stays manual.
-    expect(diceEvent.modifications).toEqual([
-      { tokenId: 's0-t0', type: 'mjolnirFlight', dieType: 'd3', value: 2 },
-    ]);
+    // Neither the Flight of Mjolnir D3 nor Luck Hex auto-rolls with the main roll.
+    expect(diceEvent.modifications).toEqual([]);
     const moves = computeValidMoves(rolled.state, 0, 5);
     expect(moves.find((m) => m.tokenId === 's0-t0')).toMatchObject({
       fromProgress: 20,

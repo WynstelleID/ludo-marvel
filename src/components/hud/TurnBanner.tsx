@@ -41,6 +41,8 @@ function getPhaseHint(
         return step.role === 'defender' ? 'Rolling defense D6…' : 'Rolling attack D6…';
       case 'luckHexRolled':
         return 'Luck Hex rolled';
+      case 'mjolnirRolled':
+        return 'Flight of Mjolnir D3 rolled';
       case 'stunConsumed':
         return 'STUN breaks — roll consumed';
       case 'move':
@@ -82,6 +84,9 @@ function getPhaseHint(
     }
     if (pending.kind === 'luckHex') {
       return 'Luck Hex — roll the additional D6';
+    }
+    if (pending.kind === 'mjolnirFlight') {
+      return 'Flight of Mjolnir — roll the D3';
     }
     const actorName = actor ? FACTIONS[actor.factionId].name : 'Player';
     return pending.defenderRoll === null

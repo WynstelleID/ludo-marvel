@@ -23,6 +23,12 @@ export interface PendingLuckHex {
   seat: Seat;
 }
 
+export interface PendingMjolnirFlight {
+  kind: 'mjolnirFlight';
+  tokenId: string;
+  seat: Seat;
+}
+
 export interface PendingDoomBonus {
   kind: 'doomBonus';
   seat: Seat;
@@ -45,10 +51,17 @@ export interface PendingDefenseDuel {
   mindHexSourceSeat: Seat | null;
 }
 
-export type PendingDice = PendingLuckHex | PendingDefenseDuel | PendingDoomBonus;
+export type PendingDice =
+  PendingLuckHex | PendingMjolnirFlight | PendingDefenseDuel | PendingDoomBonus;
 
 export function getPendingDiceActorSeat(pending: PendingDice): Seat {
-  if (pending.kind === 'luckHex' || pending.kind === 'doomBonus') return pending.seat;
+  if (
+    pending.kind === 'luckHex' ||
+    pending.kind === 'mjolnirFlight' ||
+    pending.kind === 'doomBonus'
+  ) {
+    return pending.seat;
+  }
   return pending.defenderRoll === null ? pending.defenderSeat : pending.attackerSeat;
 }
 
@@ -208,6 +221,14 @@ export type GameEvent =
       originalValue: number;
       additionalValue: number;
       movementValue: number;
+      turnNumber: number;
+    }
+  | {
+      type: 'MJOLNIR_FLIGHT_ROLLED';
+      seat: Seat;
+      tokenId: string;
+      value: number;
+      dieType: 'd3';
       turnNumber: number;
     }
   | {

@@ -215,9 +215,9 @@ export const SKILL_CONFIG: Record<FactionId, Record<SkillType, SkillDefinition>>
       id: 'thor-flight-of-mjolnir',
       factionId: 'thor',
       name: 'FLIGHT OF MJOLNIR',
-      short: 'Own next move adds D3',
+      short: 'Roll D3, own next move adds it',
       description:
-        'Choose one of your tokens outside base. The next time it moves, roll a D3 and add that result to its movement.',
+        "Choose one of your tokens outside base, then roll a D3 manually. That result is added to the chosen token's next move.",
       targetingPrompt: 'Choose one of your tokens outside base to empower with Mjolnir.',
       skillType: 'active',
       gaugeCost: 1,

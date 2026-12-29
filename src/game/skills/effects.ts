@@ -153,6 +153,18 @@ const FLIGHT_OF_MJOLNIR: SkillEffectHandler = {
         },
         events,
       );
+      // The D3 boost roll is manual: the boosted token's owner must roll it
+      // before the turn can continue. The value is applied to that token's
+      // next move.
+      return {
+        state,
+        events,
+        followUpPendingDice: {
+          kind: 'mjolnirFlight',
+          tokenId: target.id,
+          seat: target.seat,
+        },
+      };
     }
     return { state, events };
   },

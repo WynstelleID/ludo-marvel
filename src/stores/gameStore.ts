@@ -350,6 +350,25 @@ function buildStepPresentation(
       audioManager.playDice(step.duration);
       break;
     }
+    case 'mjolnirRolled': {
+      const faction = displayedState.players[step.seat]?.factionId ?? 'thor';
+      const name = FACTIONS[faction].name;
+      const token = findToken(displayedState, step.tokenId);
+      const owner = token ? displayedState.players[token.seat] : null;
+      const tokenLabel =
+        token && owner
+          ? `${FACTIONS[owner.factionId].name} Token ${token.index + 1}`
+          : 'the boosted token';
+      notifications.push(
+        makeNotification(
+          `${name} rolls Flight of Mjolnir D3: ${step.value} — ${tokenLabel}'s next move gains +${step.value}.`,
+          'skill',
+          faction,
+        ),
+      );
+      audioManager.playDice(step.duration);
+      break;
+    }
     case 'duelDie': {
       const faction = displayedState.players[step.seat]?.factionId ?? 'doom';
       const name = FACTIONS[faction].name;

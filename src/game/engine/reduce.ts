@@ -164,7 +164,6 @@ function handleRoll(state: GameState, rng: Rng): EngineResult {
   }
 
   const draft = cloneState(state);
-  const draftPlayer = draft.players[seat]!;
   const events: GameEvent[] = [];
 
   const mindHexCurse = hasPlayerStatus(draft, seat, 'd4NextRoll');
@@ -186,22 +185,9 @@ function handleRoll(state: GameState, rng: Rng): EngineResult {
   const bonus: DiceBonus | null = null;
   const value = baseValue;
 
+  // Flight of Mjolnir's D3 is rolled manually through pendingDice when Thor
+  // activates the skill, so the main roll never auto-generates it.
   const modifications: RollModification[] = [];
-  for (const token of draftPlayer.tokens) {
-    if (token.progress < 0 || token.progress >= FINISH_PROGRESS) continue;
-    const tokenStatuses = getTokenStatuses(draft, token.id);
-    const flight = tokenStatuses.find((status) => status.type === 'mjolnirFlight');
-    if (flight) {
-      const flightRoll = rollDie(rng, 3);
-      flight.data = { ...flight.data, bonusRoll: flightRoll };
-      modifications.push({
-        tokenId: token.id,
-        type: 'mjolnirFlight',
-        dieType: 'd3',
-        value: flightRoll,
-      });
-    }
-  }
 
   draft.turnNumber += 1;
   draft.skillRollCache = {};
@@ -578,6 +564,31 @@ function handleRollPendingDice(state: GameState, rng: Rng): EngineResult {
       events.push({ type: 'NO_VALID_MOVES', seat, value, hidden });
       startNextTurn(draft, events, baseValue === 6, baseValue === 6 ? 6 : value, hidden);
     }
+    return { ok: true, state: draft, events };
+  }
+
+  if (draftPending.kind === 'mjolnirFlight') {
+    const { seat, tokenId } = draftPending;
+    const token = findToken(draft, tokenId);
+    draft.pendingDice = null;
+    draft.phase = 'roll';
+    if (!token) return { ok: true, state: draft, events };
+
+    const value = rollDie(rng, DIE_SIDES.d3);
+    const flight = getTokenStatuses(draft, tokenId).find(
+      (status) => status.type === 'mjolnirFlight',
+    );
+    if (flight) {
+      flight.data = { ...flight.data, bonusRoll: value };
+    }
+    events.push({
+      type: 'MJOLNIR_FLIGHT_ROLLED',
+      seat,
+      tokenId,
+      value,
+      dieType: 'd3',
+      turnNumber: draft.turnNumber,
+    });
     return { ok: true, state: draft, events };
   }
 
@@ -967,8 +978,9 @@ function handleConfirmSkill(
 
   const nextState = result.state;
   nextState.pendingSkill = null;
-  nextState.phase = 'roll';
+  nextState.phase = result.followUpPendingDice ? 'pendingDice' : 'roll';
   resetDiceState(nextState);
+  nextState.pendingDice = result.followUpPendingDice ?? null;
 
   if (pending.skillType === 'ultimate') {
     events.push({
