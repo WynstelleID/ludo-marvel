@@ -104,7 +104,7 @@ function startNextTurn(
   extraTurn: boolean,
   extraValue: number,
   hiddenRoll = false,
-  extraReason: 'six' | 'stomp' = 'six',
+  extraReason: 'six' | 'stomp' | 'finish' = 'six',
 ): void {
   const currentSeat = getActiveSeat(state);
   state.phase = 'roll';
@@ -508,11 +508,15 @@ function finalizeMoveResolution(
   const hiddenRoll = draft.rollHidden;
   const baseDie = draft.diceBase ?? dice ?? 0;
   const rolledSix = baseDie === 6;
+  const finished = token.progress === FINISH_PROGRESS;
   // After a successful Sentry/Thor passive defense, the turn must advance
-  // normally: no rolled-6 or stomp extra turn may skip the opponent's next
-  // turn.
-  const extraTurn = (rolledSix || ctx.capturedVictims.length > 0) && !ctx.passiveDefended;
-  const extraReason = rolledSix ? 'six' : 'stomp';
+  // normally: no rolled-6, stomp, or finish extra turn may skip the opponent's
+  // next turn.
+  const extraTurn =
+    (rolledSix || ctx.capturedVictims.length > 0 || finished) && !ctx.passiveDefended;
+  // A move can only earn a single extra turn even if several rules trigger at
+  // once; rolled 6 takes priority, then bringing a token home, then a stomp.
+  const extraReason = rolledSix ? 'six' : finished ? 'finish' : 'stomp';
   startNextTurn(
     draft,
     events,

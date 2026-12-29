@@ -263,7 +263,7 @@ export type GameEvent =
       seat: Seat;
       value: number;
       hidden: boolean;
-      reason: 'six' | 'stomp';
+      reason: 'six' | 'stomp' | 'finish';
     }
   | {
       type: 'TURN_ENDED';

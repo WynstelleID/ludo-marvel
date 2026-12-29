@@ -138,7 +138,7 @@ export interface NoticeStep extends StepBase {
   factionId?: FactionId;
   value?: number;
   hidden?: boolean;
-  extraReason?: 'six' | 'stomp';
+  extraReason?: 'six' | 'stomp' | 'finish';
 }
 
 export interface StatusStep extends StepBase {

@@ -298,6 +298,22 @@ describe('presentation timeline expansion', () => {
     expect(steps[4]).toMatchObject({ noticeType: 'extraTurn', value: 6 });
   });
 
+  it('carries the finish extra-roll reason onto the extra turn notice', () => {
+    const steps = expandEvents(
+      [
+        { type: 'TOKEN_FINISHED', seat: 0, tokenId: 's0-t0' },
+        { type: 'EXTRA_TURN', seat: 0, value: 1, hidden: false, reason: 'finish' },
+      ],
+      'finish-extra',
+    );
+    expect(steps.map((step) => step.kind)).toEqual(['finish', 'notice']);
+    expect(steps[1]).toMatchObject({
+      noticeType: 'extraTurn',
+      value: 1,
+      extraReason: 'finish',
+    });
+  });
+
   it('maps the manual Doom bonus D2 roll and STUN consumption steps', () => {
     const steps = expandEvents(
       [

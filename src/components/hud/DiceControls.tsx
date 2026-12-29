@@ -102,6 +102,8 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
       caption = dieHidden ? 'Hidden' : 'Result';
       const isStompExtra =
         step.noticeType === 'extraTurn' && step.extraReason === 'stomp';
+      const isFinishExtra =
+        step.noticeType === 'extraTurn' && step.extraReason === 'finish';
       statusText =
         step.noticeType === 'noMoves'
           ? dieHidden
@@ -109,9 +111,11 @@ export function DiceControls({ variant = 'full' }: DiceControlsProps) {
             : `${faction.name} rolled ${step.value} — no legal move.`
           : isStompExtra
             ? `${faction.name} stomped a rival and keeps the turn.`
-            : dieHidden
-              ? `${faction.name} gets an extra turn.`
-              : `${faction.name} rolled ${step.value} — extra turn!`;
+            : isFinishExtra
+              ? `${faction.name} brought a token home — extra roll!`
+              : dieHidden
+                ? `${faction.name} gets an extra turn.`
+                : `${faction.name} rolled ${step.value} — extra turn!`;
       buttonLabel = 'Resolving…';
     } else if (step.kind === 'move') {
       dieHidden = displayedState.rollHidden;

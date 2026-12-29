@@ -10,6 +10,7 @@ import { Dice3D } from './dice/Dice3D';
 import { EffectDirector } from './effects/EffectDirector';
 import { UltimateCutscene } from './cinematics/UltimateCutscene';
 import { useReducedMotion } from '../hooks/useMediaQuery';
+import { createGamePointerEvents } from './pointerEvents';
 import { useQualityProfile } from './quality';
 
 export function GameCanvas() {
@@ -25,6 +26,7 @@ export function GameCanvas() {
     <div className="canvas-shell">
       <Canvas
         key={profile.tier}
+        events={createGamePointerEvents}
         shadows={profile.shadows}
         dpr={profile.dpr}
         gl={{

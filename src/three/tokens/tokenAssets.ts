@@ -20,6 +20,13 @@ const TOKEN_STATUS_COLORS: Partial<Record<StatusEffectType, string>> = {
 export type TokenStatusMaterialType =
   'luckHex' | 'twistingHex' | 'stunned' | 'mjolnirFlight' | 'sharedTileProtection';
 
+export const TOKEN_HIT_RADIUS = 0.36;
+export const TOKEN_HIT_HEIGHT = 1.2;
+export const TOKEN_HIT_CENTER_Y = 0.61;
+export const MARKER_HIT_RADIUS = 0.5;
+export const MARKER_HIT_HEIGHT = 1.9;
+export const MARKER_HIT_CENTER_Y = 0.94;
+
 export interface TokenGeometries {
   base: THREE.CylinderGeometry;
   baseTrim: THREE.TorusGeometry;
@@ -483,8 +490,18 @@ export function createTokenAssets(): TokenAssets {
     orb: new THREE.SphereGeometry(0.052, 10, 8),
     ring: new THREE.RingGeometry(0.32, 0.43, 44),
     ringOuter: new THREE.RingGeometry(0.48, 0.5, 44),
-    hit: new THREE.CylinderGeometry(0.36, 0.36, 1.2, 12),
-    markerHit: new THREE.CylinderGeometry(0.5, 0.5, 1.9, 12),
+    hit: new THREE.CylinderGeometry(
+      TOKEN_HIT_RADIUS,
+      TOKEN_HIT_RADIUS,
+      TOKEN_HIT_HEIGHT,
+      12,
+    ),
+    markerHit: new THREE.CylinderGeometry(
+      MARKER_HIT_RADIUS,
+      MARKER_HIT_RADIUS,
+      MARKER_HIT_HEIGHT,
+      12,
+    ),
     glowPlane: new THREE.PlaneGeometry(1.35, 1.35),
     markerBeam: new THREE.CylinderGeometry(0.08, 0.26, 0.95, 16, 1, true),
   };

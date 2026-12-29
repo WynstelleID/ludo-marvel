@@ -614,7 +614,9 @@ function buildStepPresentation(
             makeNotification(
               step.extraReason === 'stomp'
                 ? `${name} stomped a rival and keeps the turn!`
-                : `${name} gets an extra turn.`,
+                : step.extraReason === 'finish'
+                  ? `${name} brought a token home and gets an extra roll!`
+                  : `${name} gets an extra turn.`,
               'success',
               faction,
             ),

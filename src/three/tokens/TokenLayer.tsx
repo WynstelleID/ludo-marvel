@@ -15,7 +15,30 @@ import type { TokenState, ValidMove } from '../../game/engine/types';
 import { useGameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
 import { TokenFigure } from './TokenFigure';
-import { createTokenAssets, disposeTokenAssets, type TokenAssets } from './tokenAssets';
+import {
+  MARKER_HIT_CENTER_Y,
+  MARKER_HIT_HEIGHT,
+  MARKER_HIT_RADIUS,
+  TOKEN_HIT_CENTER_Y,
+  TOKEN_HIT_HEIGHT,
+  TOKEN_HIT_RADIUS,
+  createTokenAssets,
+  disposeTokenAssets,
+  type TokenAssets,
+} from './tokenAssets';
+import type { PickMeta } from './tokenPick';
+
+const TOKEN_PICK_META: PickMeta = {
+  pickId: 'token',
+  pickRadius: TOKEN_HIT_RADIUS,
+  pickHalfHeight: TOKEN_HIT_HEIGHT / 2,
+};
+
+const MARKER_PICK_META: PickMeta = {
+  pickId: 'marker',
+  pickRadius: MARKER_HIT_RADIUS,
+  pickHalfHeight: MARKER_HIT_HEIGHT / 2,
+};
 
 const SURFACE_BY_KIND: Record<TokenWorldPosition['kind'], number> = {
   base: 0.171,
@@ -392,7 +415,8 @@ function Token3D({
           <mesh
             geometry={geometries.hit}
             material={assets.hitMaterial}
-            position={[0, 0.61, 0]}
+            position={[0, TOKEN_HIT_CENTER_Y, 0]}
+            userData={{ ...TOKEN_PICK_META, pickId: token.id }}
             onClick={handleClick}
             onPointerOver={handlePointerOver}
             onPointerOut={handlePointerOut}
@@ -503,7 +527,8 @@ function DestinationMarker({
       <mesh
         geometry={geometries.markerHit}
         material={assets.hitMaterial}
-        position={[0, 0.94, 0]}
+        position={[0, MARKER_HIT_CENTER_Y, 0]}
+        userData={MARKER_PICK_META}
         onClick={handleClick}
         onPointerOver={handleOver}
         onPointerOut={handleOut}

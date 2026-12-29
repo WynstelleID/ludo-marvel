@@ -241,6 +241,51 @@ describe('match setup and core Ludo rules', () => {
     if (!after.ok) expect(after.code).toBe('GAME_OVER');
   });
 
+  it('grants one extra roll when a token reaches home without ending the match', () => {
+    const state = createMatch(['scarlet', 'doom'], 'finish-extra-roll');
+    setProgress(state, 0, 0, 55);
+    setProgress(state, 0, 1, 10);
+    setProgress(state, 0, 2, -1);
+    setProgress(state, 0, 3, -1);
+    const rolled = ok(reduce(state, { type: 'ROLL' }, scriptedRng([1])));
+    const moved = ok(
+      reduce(rolled.state, { type: 'MOVE_TOKEN', tokenId: 's0-t0' }, scriptedRng([])),
+    );
+    expect(moved.state.players[0]?.tokens[0]?.progress).toBe(FINISH_PROGRESS);
+    expect(moved.state.players[0]?.stats.finished).toBe(1);
+    expect(eventsOf(moved.events, 'TOKEN_FINISHED')).toHaveLength(1);
+    expect(eventsOf(moved.events, 'EXTRA_TURN')).toHaveLength(1);
+    expect(eventsOf(moved.events, 'EXTRA_TURN')[0]).toMatchObject({
+      seat: 0,
+      reason: 'finish',
+    });
+    expect(eventsOf(moved.events, 'TURN_ENDED')).toHaveLength(0);
+    expect(moved.state.phase).toBe('roll');
+    expect(moved.state.dice).toBeNull();
+    expect(getActiveSeat(moved.state)).toBe(0);
+
+    // A following roll works normally and is not duplicated.
+    const next = ok(reduce(moved.state, { type: 'ROLL' }, scriptedRng([2])));
+    expect(next.state.phase).toBe('move');
+    expect(next.state.dice).toBe(2);
+    expect(eventsOf(next.events, 'DICE_ROLLED')).toHaveLength(1);
+  });
+
+  it('grants a single extra roll when a rolled 6 also brings a token home', () => {
+    const state = createMatch(['scarlet', 'doom'], 'finish-on-six');
+    setProgress(state, 0, 0, 50);
+    setProgress(state, 0, 1, 10);
+    // Progress 50 is the last ring cell; roll 6 finishes via the home lane.
+    const rolled = ok(reduce(state, { type: 'ROLL' }, scriptedRng([6])));
+    const moved = ok(
+      reduce(rolled.state, { type: 'MOVE_TOKEN', tokenId: 's0-t0' }, scriptedRng([])),
+    );
+    expect(moved.state.players[0]?.tokens[0]?.progress).toBe(FINISH_PROGRESS);
+    expect(eventsOf(moved.events, 'EXTRA_TURN')).toHaveLength(1);
+    expect(eventsOf(moved.events, 'EXTRA_TURN')[0]?.reason).toBe('six');
+    expect(getActiveSeat(moved.state)).toBe(0);
+  });
+
   it('cycles turn order across 3 seats and grants extra turns only for a rolled 6', () => {
     let state = createMatch(['scarlet', 'doom', 'sentry'], 'order');
     const seen: Seat[] = [getActiveSeat(state)];
