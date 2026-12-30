@@ -102,7 +102,7 @@ export function MainMenu() {
                 <div className="mb-5 flex items-start gap-2.5">
                   <SparkleIcon className="mt-0.5 h-4 w-4 flex-none text-amber-200/85" />
                   <p className="text-balance text-[13px] leading-relaxed text-slate-200/85 sm:text-sm">
-                    Four heroes. Four corners. One board. Roll, capture rivals, unleash
+                    Eight heroes. Four corners. One board. Roll, capture rivals, unleash
                     your power, and bring every token home.
                   </p>
                 </div>
@@ -146,8 +146,8 @@ export function MainMenu() {
                     </div>
                   </div>
                   <p className="mt-2.5 text-[11px] leading-relaxed text-slate-400/85">
-                    Choose mode, participant mix, and player names in the next screen before
-                    the random superhero reveal.
+                    Choose mode, participant mix, and player names in the next screen
+                    before the random superhero reveal.
                   </p>
                 </div>
 

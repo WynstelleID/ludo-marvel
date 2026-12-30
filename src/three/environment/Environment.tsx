@@ -91,6 +91,10 @@ export function Environment() {
           scarlet: [7.4, -7.4],
           thor: [7.4, 7.4],
           sentry: [-7.4, 7.4],
+          strange: [0, -8.6],
+          blackpanther: [8.6, 0],
+          ghostrider: [-8.6, 0],
+          storm: [0, 8.6],
         };
         const [x, z] = centerMap[id] ?? [0, 0];
         return { id, color: faction.palette.glow, x, z };

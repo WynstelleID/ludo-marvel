@@ -8,6 +8,10 @@ const CUTSCENE_TITLE: Record<string, string> = {
   scarlet: 'TWISTING HEX',
   sentry: 'SHADOW OF THE VOID',
   thor: 'THOU SHALT NOT PASS!',
+  strange: 'MIRROR DIMENSION',
+  blackpanther: 'WAKANDA FOREVER',
+  ghostrider: 'SPIRIT STORM',
+  storm: 'EYE OF THE STORM',
 };
 
 const CUTSCENE_SUBTITLE: Record<string, string> = {
@@ -15,6 +19,10 @@ const CUTSCENE_SUBTITLE: Record<string, string> = {
   scarlet: 'Reality twists at her fingertips.',
   thor: 'The storm answers the Thunder God.',
   sentry: 'The golden guardian becomes the darkness between stars.',
+  strange: 'The Sorcerer Supreme bends space itself.',
+  blackpanther: 'Wakanda rises with the King.',
+  ghostrider: 'Hellfire answers the Spirit of Vengeance.',
+  storm: 'The skies bow to the Weather Goddess.',
 };
 
 function sentrySubtitle(phase: 'cast' | 'impact' | 'restore'): string {

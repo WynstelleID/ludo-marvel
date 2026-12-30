@@ -18,6 +18,9 @@ const COMPACT_EFFECT_LABEL: Record<StatusEffectType, string> = {
   skipNextTurn: 'SKIP',
   d4NextRoll: 'D4',
   hiddenDiceResult: 'HIDDEN',
+  stompShield: 'WARD',
+  chained: 'CHAIN',
+  disarmed: 'DISARM',
 };
 
 function EffectBadges({

@@ -10,7 +10,13 @@ export type GamePhase = 'roll' | 'move' | 'skillTarget' | 'pendingDice' | 'gameO
 export type SkillType = 'passive' | 'active' | 'ultimate';
 export type ActiveSkillType = Exclude<SkillType, 'passive'>;
 export type SkillTargetType =
-  'none' | 'enemyToken' | 'ownToken' | 'enemyPlayer' | 'upToEnemyTokens';
+  | 'none'
+  | 'enemyToken'
+  | 'ownToken'
+  | 'enemyPlayer'
+  | 'upToEnemyTokens'
+  | 'upToOwnTokens'
+  | 'ownAndEnemyTokens';
 
 export interface DiceBonus {
   dieType: 'd2';

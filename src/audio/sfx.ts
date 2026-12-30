@@ -174,6 +174,14 @@ function factionChord(factionId: FactionId): number[] {
       return [164.81, 246.94, 329.63, 493.88, 659.25];
     case 'sentry':
       return [261.63, 329.63, 392, 523.25, 659.25, 783.99];
+    case 'strange':
+      return [196, 233.08, 293.66, 392, 466.16];
+    case 'blackpanther':
+      return [207.65, 246.94, 311.13, 415.3, 493.88];
+    case 'ghostrider':
+      return [123.47, 146.83, 185, 246.94, 329.63];
+    case 'storm':
+      return [293.66, 369.99, 440, 587.33, 739.99];
   }
 }
 
@@ -341,6 +349,77 @@ function factionCaptureSignature(
       shimmer(ctx, out, 0, 0.075);
       break;
     }
+    case 'strange':
+      tone(ctx, out, {
+        type: 'sine',
+        freq: 196,
+        endFreq: 392,
+        duration: 0.9,
+        gain: 0.075,
+        filterType: 'bandpass',
+        filterFreq: 1200,
+        filterEndFreq: 2400,
+        filterQ: 3,
+      });
+      shimmer(ctx, out, 0.12, 0.06);
+      break;
+    case 'blackpanther':
+      noise(ctx, out, {
+        filterType: 'bandpass',
+        filterFreq: 1800,
+        filterEndFreq: 400,
+        filterQ: 2.6,
+        duration: 0.42,
+        gain: 0.16,
+        attack: 0.004,
+      });
+      tone(ctx, out, {
+        type: 'triangle',
+        freq: 311.13,
+        endFreq: 155.56,
+        duration: 0.55,
+        gain: 0.075,
+      });
+      break;
+    case 'ghostrider':
+      tone(ctx, out, {
+        type: 'sawtooth',
+        freq: 123.47,
+        endFreq: 61.74,
+        duration: 0.95,
+        gain: 0.12,
+        filterType: 'lowpass',
+        filterFreq: 620,
+        filterEndFreq: 160,
+      });
+      noise(ctx, out, {
+        filterType: 'bandpass',
+        filterFreq: 520,
+        filterEndFreq: 180,
+        filterQ: 1.8,
+        duration: 0.8,
+        gain: 0.13,
+        attack: 0.04,
+      });
+      break;
+    case 'storm':
+      noise(ctx, out, {
+        filterType: 'bandpass',
+        filterFreq: 900,
+        filterEndFreq: 3400,
+        filterQ: 1.4,
+        duration: 0.9,
+        gain: 0.12,
+        attack: 0.09,
+      });
+      noise(ctx, out, {
+        filterType: 'highpass',
+        filterFreq: 3600,
+        duration: 0.14,
+        gain: 0.14,
+        attack: 0.002,
+      });
+      break;
   }
 }
 
@@ -664,6 +743,101 @@ export function playSkillSound(
         start: 0.12,
         duration: 0.9,
         gain: 0.2,
+      });
+      break;
+    case 'strange':
+      [196, 233.08, 293.66, 392].forEach((freq, index) => {
+        tone(ctx, out, {
+          type: 'sine',
+          freq: freq * 0.85,
+          endFreq: freq * 1.5,
+          start: 0.1 + index * 0.06,
+          duration: 0.95,
+          gain: 0.06,
+          attack: 0.06,
+          filterType: 'bandpass',
+          filterFreq: 1500,
+          filterEndFreq: 3200,
+          filterQ: 2.4,
+        });
+      });
+      shimmer(ctx, out, 0.2, 0.07);
+      break;
+    case 'blackpanther':
+      noise(ctx, out, {
+        start: 0.12,
+        duration: 0.18,
+        gain: 0.16,
+        attack: 0.004,
+        filterType: 'bandpass',
+        filterFreq: 2400,
+        filterEndFreq: 700,
+        filterQ: 3.2,
+      });
+      [207.65, 311.13, 415.3].forEach((freq, index) => {
+        tone(ctx, out, {
+          type: 'triangle',
+          freq,
+          endFreq: freq * 1.25,
+          start: 0.18 + index * 0.05,
+          duration: 0.85,
+          gain: 0.07,
+        });
+      });
+      break;
+    case 'ghostrider':
+      noise(ctx, out, {
+        start: 0.1,
+        duration: 0.9,
+        gain: 0.16,
+        attack: 0.12,
+        filterType: 'bandpass',
+        filterFreq: 420,
+        filterEndFreq: 1600,
+        filterQ: 1.8,
+      });
+      [123.47, 185, 246.94].forEach((freq, index) => {
+        tone(ctx, out, {
+          type: 'sawtooth',
+          freq,
+          endFreq: freq * 1.5,
+          start: 0.16 + index * 0.06,
+          duration: 0.95,
+          gain: 0.07,
+          filterType: 'lowpass',
+          filterFreq: 900,
+          filterEndFreq: 1800,
+        });
+      });
+      break;
+    case 'storm':
+      noise(ctx, out, {
+        start: 0.08,
+        duration: 0.95,
+        gain: 0.14,
+        attack: 0.16,
+        filterType: 'bandpass',
+        filterFreq: 800,
+        filterEndFreq: 4200,
+        filterQ: 1.3,
+      });
+      noise(ctx, out, {
+        start: 0.34,
+        duration: 0.12,
+        gain: 0.17,
+        attack: 0.002,
+        filterType: 'highpass',
+        filterFreq: 3600,
+      });
+      [293.66, 440, 587.33].forEach((freq, index) => {
+        tone(ctx, out, {
+          type: 'triangle',
+          freq,
+          endFreq: freq * 1.5,
+          start: 0.2 + index * 0.05,
+          duration: 0.85,
+          gain: 0.065,
+        });
       });
       break;
   }

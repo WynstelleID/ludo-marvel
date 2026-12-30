@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import type { SigilKind } from '../config/factions';
 
-export type SigilKind = 'mask' | 'crown' | 'bolt' | 'sun';
+export type { SigilKind };
 
 function finishTexture(
   texture: THREE.CanvasTexture,
@@ -112,6 +113,10 @@ export function createSkyTexture(width = 1024, height = 512): THREE.CanvasTextur
     { x: 0.62, y: 0.38, r: 0.26, color: 'rgba(200, 30, 90, 0.11)' },
     { x: 0.82, y: 0.56, r: 0.24, color: 'rgba(245, 184, 61, 0.09)' },
     { x: 0.45, y: 0.63, r: 0.22, color: 'rgba(31, 157, 99, 0.1)' },
+    { x: 0.34, y: 0.28, r: 0.2, color: 'rgba(111, 76, 255, 0.12)' },
+    { x: 0.74, y: 0.72, r: 0.2, color: 'rgba(214, 60, 255, 0.1)' },
+    { x: 0.16, y: 0.72, r: 0.19, color: 'rgba(255, 106, 26, 0.11)' },
+    { x: 0.58, y: 0.18, r: 0.18, color: 'rgba(190, 224, 255, 0.1)' },
   ];
   for (const nebula of nebulas) {
     const cx = nebula.x * width;
@@ -298,6 +303,96 @@ export function createSigilTexture(
       ctx.fillStyle = '#fff8dd';
       ctx.globalAlpha = 0.95;
       ctx.fill();
+      break;
+    }
+    case 'eye': {
+      ctx.beginPath();
+      ctx.moveTo(-88, 0);
+      ctx.quadraticCurveTo(0, -78, 88, 0);
+      ctx.quadraticCurveTo(0, 78, -88, 0);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(14, 6, 34, 0.82)';
+      ctx.fill();
+      ctx.lineWidth = 9;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 40, 0, Math.PI * 2);
+      ctx.lineWidth = 7;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 18, 0, Math.PI * 2);
+      ctx.fillStyle = accent;
+      ctx.fill();
+      break;
+    }
+    case 'claw': {
+      [-34, 0, 34].forEach((offset) => {
+        ctx.beginPath();
+        ctx.moveTo(offset, -88);
+        ctx.quadraticCurveTo(offset - 24, -10, offset - 8, 86);
+        ctx.quadraticCurveTo(offset + 12, 0, offset + 12, -88);
+        ctx.closePath();
+        ctx.fillStyle = primary;
+        ctx.globalAlpha = 0.55;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = 7;
+        ctx.stroke();
+      });
+      break;
+    }
+    case 'flame': {
+      ctx.beginPath();
+      ctx.moveTo(0, -94);
+      ctx.quadraticCurveTo(42, -34, 46, 6);
+      ctx.quadraticCurveTo(48, 64, 0, 88);
+      ctx.quadraticCurveTo(-48, 64, -46, 6);
+      ctx.quadraticCurveTo(-40, -30, -18, -46);
+      ctx.quadraticCurveTo(-12, -22, 0, -30);
+      ctx.quadraticCurveTo(8, -62, 0, -94);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(31, 8, 0, 0.82)';
+      ctx.fill();
+      ctx.lineWidth = 8;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, 6);
+      ctx.quadraticCurveTo(24, 34, 16, 60);
+      ctx.quadraticCurveTo(0, 76, -16, 60);
+      ctx.quadraticCurveTo(-24, 34, 0, 6);
+      ctx.closePath();
+      ctx.fillStyle = accent;
+      ctx.globalAlpha = 0.85;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      break;
+    }
+    case 'cloud': {
+      ctx.beginPath();
+      ctx.moveTo(-64, 26);
+      ctx.quadraticCurveTo(-86, 0, -58, -14);
+      ctx.quadraticCurveTo(-48, -56, -6, -48);
+      ctx.quadraticCurveTo(26, -74, 52, -40);
+      ctx.quadraticCurveTo(88, -36, 80, 6);
+      ctx.quadraticCurveTo(78, 30, 48, 30);
+      ctx.lineTo(-64, 30);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(18, 23, 36, 0.78)';
+      ctx.fill();
+      ctx.lineWidth = 8;
+      ctx.stroke();
+      const bolts: [number, number, number][] = [
+        [-38, 46, -56],
+        [-6, 46, -20],
+        [30, 46, 48],
+      ];
+      for (const [x1, y1, x2] of bolts) {
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, 86);
+        ctx.lineWidth = 8;
+        ctx.stroke();
+      }
       break;
     }
   }

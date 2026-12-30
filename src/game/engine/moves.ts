@@ -40,6 +40,7 @@ export interface TokenMovementDice {
   reverse: boolean;
   luckHexPending: boolean;
   flightBonus: number;
+  chained: boolean;
 }
 
 export function movementDiceForToken(
@@ -63,8 +64,12 @@ export function movementDiceForToken(
   if (flightBonus) {
     value += flightBonus;
   }
+  const chained = statuses.some((status) => status.type === 'chained');
+  if (chained) {
+    value = Math.max(1, value - 2);
+  }
   const reverse = statuses.some((status) => status.type === 'twistingHex');
-  return { value, reverse, luckHexPending, flightBonus };
+  return { value, reverse, luckHexPending, flightBonus, chained };
 }
 
 export function isTokenStunned(state: GameState, tokenId: string): boolean {
@@ -129,7 +134,9 @@ export function computeValidMoves(
 ): ValidMove[] {
   const player = state.players[seat];
   if (!player || dice < 1) return [];
-  const canRelease = releaseValue === 6;
+  // Storm · TAILWIND: Storm tokens deploy from base on a 5 or 6.
+  const canRelease =
+    player.factionId === 'storm' ? releaseValue >= 5 : releaseValue === 6;
 
   const moves: ValidMove[] = [];
   for (const token of player.tokens) {
@@ -156,7 +163,8 @@ export function computeValidMoves(
       // still yields a legal move.
       const possibleValues = new Set<number>();
       for (let extra = 1; extra <= 6; extra += 1) {
-        possibleValues.add(Math.min(dice, extra) + movement.flightBonus);
+        const base = Math.min(dice, extra) + movement.flightBonus;
+        possibleValues.add(movement.chained ? Math.max(1, base - 2) : base);
       }
       let sample: ValidMove | null = null;
       for (const value of possibleValues) {
@@ -188,10 +196,17 @@ export function findCapturableTokens(
   state: GameState,
   movingSeat: Seat,
   toProgress: number,
+  movingTokenId?: string,
+  disarmedOverride?: boolean,
 ): TokenVictim[] {
   if (toProgress < 0 || toProgress > 50) return [];
   const targetRingIndex = getRingGlobalIndex(movingSeat, toProgress);
   if (targetRingIndex === null || isSafeRingIndex(targetRingIndex)) return [];
+  // Storm · GALE FORCE: a disarmed token cannot capture on its next move.
+  const disarmed =
+    disarmedOverride ??
+    (movingTokenId ? hasTokenStatus(state, movingTokenId, 'disarmed') : false);
+  if (disarmed) return [];
 
   const victims: TokenVictim[] = [];
   for (const seat of state.order) {
@@ -201,6 +216,9 @@ export function findCapturableTokens(
     for (const token of player.tokens) {
       if (token.progress < 0 || token.progress > 50) continue;
       if (getRingGlobalIndex(seat, token.progress) === targetRingIndex) {
+        // Any token protected by a Stomp Shield (Mystic Shield / Eye of the
+        // Storm) cannot be stomped until it moves.
+        if (hasTokenStatus(state, token.id, 'stompShield')) continue;
         victims.push({
           tokenId: token.id,
           seat,

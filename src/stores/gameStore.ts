@@ -256,6 +256,12 @@ function statusMessage(step: StatusStep, state: GameState): string {
       return `${tokenLabel} is stunned — its next move attempt consumes the roll.`;
     case 'sharedTileProtection':
       return `${tokenLabel} is protected on a shared tile.`;
+    case 'stompShield':
+      return `${tokenLabel} is shielded — it cannot be stomped until it moves.`;
+    case 'chained':
+      return `${tokenLabel} is bound by Ghostly Chains — its next move is 2 squares shorter.`;
+    case 'disarmed':
+      return `${tokenLabel} is caught in a Gale — its next move cannot capture.`;
   }
 }
 

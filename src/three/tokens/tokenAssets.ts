@@ -15,10 +15,20 @@ const TOKEN_STATUS_COLORS: Partial<Record<StatusEffectType, string>> = {
   stunned: '#7dd3fc',
   mjolnirFlight: '#5fe0ff',
   sharedTileProtection: '#ffe08a',
+  stompShield: '#c9b8ff',
+  chained: '#ff8a3c',
+  disarmed: '#b9e0ff',
 };
 
 export type TokenStatusMaterialType =
-  'luckHex' | 'twistingHex' | 'stunned' | 'mjolnirFlight' | 'sharedTileProtection';
+  | 'luckHex'
+  | 'twistingHex'
+  | 'stunned'
+  | 'mjolnirFlight'
+  | 'sharedTileProtection'
+  | 'stompShield'
+  | 'chained'
+  | 'disarmed';
 
 export const TOKEN_HIT_RADIUS = 0.36;
 export const TOKEN_HIT_HEIGHT = 1.2;
@@ -314,6 +324,147 @@ function figurePartSpecs(factionId: FactionId): FigurePartSpec[] {
     );
   }
 
+  if (factionId === 'strange') {
+    parts.push(
+      {
+        geometry: 'head',
+        material: 'skin',
+        position: [0, 0.935, 0.02],
+        castShadow: true,
+      },
+      {
+        geometry: 'hood',
+        material: 'cape',
+        position: [0, 0.965, -0.05],
+        scale: [1.07, 1.02, 1.04],
+        castShadow: true,
+      },
+      { geometry: 'crownBand', material: 'accent', position: [0, 1.07, 0] },
+      { geometry: 'gem', material: 'glow', position: [0, 0.63, 0.16] },
+      { geometry: 'orb', material: 'glow', position: [-0.29, 0.44, 0.08] },
+      { geometry: 'orb', material: 'glow', position: [0.29, 0.44, 0.08] },
+    );
+  }
+
+  if (factionId === 'blackpanther') {
+    parts.push(
+      {
+        geometry: 'head',
+        material: 'armor',
+        position: [0, 0.94, 0],
+        scale: [1.03, 1.0, 1.0],
+        castShadow: true,
+      },
+      { geometry: 'eye', material: 'glow', position: [-0.044, 0.955, 0.14] },
+      { geometry: 'eye', material: 'glow', position: [0.044, 0.955, 0.14] },
+      {
+        geometry: 'wing',
+        material: 'armor',
+        position: [-0.2, 1.09, -0.005],
+        rotation: [0, 0, 0.62],
+        scale: [0.85, 0.85, 0.85],
+        castShadow: true,
+      },
+      {
+        geometry: 'wing',
+        material: 'armor',
+        position: [0.2, 1.09, -0.005],
+        rotation: [0, 0, -0.62],
+        scale: [0.85, 0.85, 0.85],
+        castShadow: true,
+      },
+      {
+        geometry: 'gem',
+        material: 'glow',
+        position: [0, 0.64, 0.16],
+        scale: [0.9, 0.9, 0.6],
+      },
+    );
+  }
+
+  if (factionId === 'ghostrider') {
+    parts.push(
+      {
+        geometry: 'head',
+        material: 'armor',
+        position: [0, 0.94, 0],
+        scale: [1.04, 1.02, 1.02],
+        castShadow: true,
+      },
+      {
+        geometry: 'hood',
+        material: 'cape',
+        position: [0, 0.97, -0.06],
+        scale: [1.09, 1.03, 1.05],
+        castShadow: true,
+      },
+      { geometry: 'eye', material: 'glow', position: [-0.046, 0.95, 0.145] },
+      { geometry: 'eye', material: 'glow', position: [0.046, 0.95, 0.145] },
+      {
+        geometry: 'crownSpike',
+        material: 'glow',
+        position: [-0.11, 1.16, -0.02],
+        rotation: [0, 0, 0.22],
+      },
+      {
+        geometry: 'crownSpike',
+        material: 'glow',
+        position: [0, 1.2, -0.02],
+        scale: [1, 1.2, 1],
+      },
+      {
+        geometry: 'crownSpike',
+        material: 'glow',
+        position: [0.11, 1.16, -0.02],
+        rotation: [0, 0, -0.22],
+      },
+      { geometry: 'gem', material: 'glow', position: [0, 0.63, 0.16] },
+    );
+  }
+
+  if (factionId === 'storm') {
+    parts.push(
+      {
+        geometry: 'head',
+        material: 'skin',
+        position: [0, 0.935, 0.02],
+        castShadow: true,
+      },
+      {
+        geometry: 'crownBand',
+        material: 'accent',
+        position: [0, 1.06, 0],
+      },
+      {
+        geometry: 'crownSpike',
+        material: 'accent',
+        position: [-0.11, 1.15, -0.01],
+        rotation: [0, 0, 0.2],
+        scale: [0.9, 0.9, 1.1],
+      },
+      {
+        geometry: 'crownSpike',
+        material: 'accent',
+        position: [0.11, 1.15, -0.01],
+        rotation: [0, 0, -0.2],
+        scale: [0.9, 0.9, 1.1],
+      },
+      {
+        geometry: 'halo',
+        material: 'glow',
+        position: [0, 1.2, 0],
+        rotation: [0.12, 0, -0.08],
+        scale: [0.95, 0.95, 0.95],
+      },
+      {
+        geometry: 'gem',
+        material: 'glow',
+        position: [0, 0.63, 0.16],
+        scale: [0.9, 0.9, 0.55],
+      },
+    );
+  }
+
   return parts;
 }
 
@@ -381,6 +532,10 @@ const CAPE_COLORS: Record<FactionId, string> = {
   scarlet: '#2a0611',
   thor: '#061734',
   sentry: '#9c6d1f',
+  strange: '#1b0f38',
+  blackpanther: '#180420',
+  ghostrider: '#1a0903',
+  storm: '#141a28',
 };
 
 function createFactionMaterials(
@@ -544,6 +699,9 @@ export function createTokenAssets(): TokenAssets {
     stunned: statusMaterial(TOKEN_STATUS_COLORS.stunned!),
     mjolnirFlight: statusMaterial(TOKEN_STATUS_COLORS.mjolnirFlight!),
     sharedTileProtection: statusMaterial(TOKEN_STATUS_COLORS.sharedTileProtection!),
+    stompShield: statusMaterial(TOKEN_STATUS_COLORS.stompShield!),
+    chained: statusMaterial(TOKEN_STATUS_COLORS.chained!),
+    disarmed: statusMaterial(TOKEN_STATUS_COLORS.disarmed!),
   };
   const ringTargetMaterial = new THREE.MeshBasicMaterial({
     color: '#ffd35c',

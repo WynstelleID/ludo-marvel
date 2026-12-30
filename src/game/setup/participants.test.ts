@@ -95,10 +95,12 @@ describe('random superhero assignment', () => {
       }));
       const assignment = assignSuperheroes(slots, () => 0);
       expect(assignment).toHaveLength(count);
-      expect(new Set(assignment.map((participant) => participant.factionId)).size).toBe(count);
-      expect(assignment.every((participant) => FACTION_ORDER.includes(participant.factionId))).toBe(
-        true,
+      expect(new Set(assignment.map((participant) => participant.factionId)).size).toBe(
+        count,
       );
+      expect(
+        assignment.every((participant) => FACTION_ORDER.includes(participant.factionId)),
+      ).toBe(true);
       expect(
         assignment.every(
           (participant, index) =>
@@ -108,9 +110,11 @@ describe('random superhero assignment', () => {
       ).toBe(true);
       expect(validateAssignment(slots, assignment)).toEqual({ ok: true });
       if (count === 4) {
-        expect(assignment.map((participant) => participant.factionId).sort()).toEqual(
-          [...FACTION_ORDER].sort(),
+        const uniqueFactions = new Set(
+          assignment.map((participant) => participant.factionId),
         );
+        expect(uniqueFactions.size).toBe(4);
+        expect(FACTION_ORDER.length).toBeGreaterThanOrEqual(4);
       }
     }
   });

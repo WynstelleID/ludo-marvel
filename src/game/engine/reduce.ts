@@ -27,6 +27,7 @@ import {
   getTokenStatuses,
   hasPlayerStatus,
   hasSharedTileProtection,
+  hasTokenStatus,
   removePlayerStatuses,
   removeTokenStatuses,
   spendGauge,
@@ -322,14 +323,21 @@ function beginMoveResolution(
   const token = findToken(draft, tokenId)!;
   const fromProgress = token.progress;
   const toProgress = move.toProgress;
+  // Gale Force is consumed by this move but still suppresses this move's captures.
+  const wasDisarmed = hasTokenStatus(draft, tokenId, 'disarmed');
   token.progress = toProgress;
 
   removeTokenStatuses(draft, tokenId, 'consumed', events, [
     'luckHex',
     'twistingHex',
     'mjolnirFlight',
+    'chained',
+    'disarmed',
   ]);
-  removeTokenStatuses(draft, tokenId, 'tokenMoved', events, ['sharedTileProtection']);
+  removeTokenStatuses(draft, tokenId, 'tokenMoved', events, [
+    'sharedTileProtection',
+    'stompShield',
+  ]);
 
   events.push({
     type: 'TOKEN_MOVED',
@@ -351,7 +359,7 @@ function beginMoveResolution(
     }
   }
 
-  const candidates = findCapturableTokens(draft, seat, toProgress);
+  const candidates = findCapturableTokens(draft, seat, toProgress, tokenId, wasDisarmed);
   return continueMoveResolution(
     draft,
     seat,
@@ -418,6 +426,12 @@ function continueMoveResolution(
   return finalizeMoveResolution(draft, seat, tokenId, ctx, events);
 }
 
+function canReleaseFromBase(state: GameState, seat: Seat, releaseValue: number): boolean {
+  const player = state.players[seat];
+  if (player?.factionId === 'storm') return releaseValue >= 5;
+  return releaseValue === 6;
+}
+
 function finalizeMoveResolution(
   draft: GameState,
   seat: Seat,
@@ -443,6 +457,26 @@ function finalizeMoveResolution(
     }
     for (const [victimSeat, count] of gaugeBySeat) {
       awardGauge(draft, victimSeat, count, 'stomp', events);
+    }
+    // Ghost Rider · PENANCE STARE: the attacker is dragged 1 square backward
+    // after stomping a Ghost Rider token.
+    const punchedGhostRider = ctx.capturedVictims.some(
+      (victim) => draft.players[victim.seat]?.factionId === 'ghostrider',
+    );
+    if (punchedGhostRider && token.progress > 0) {
+      const fromProgress = token.progress;
+      const toProgress = Math.max(0, fromProgress - 1);
+      if (toProgress !== fromProgress) {
+        token.progress = toProgress;
+        events.push({
+          type: 'TOKEN_PUSHED_BACK',
+          seat,
+          tokenId,
+          fromProgress,
+          toProgress,
+          path: [toProgress],
+        });
+      }
     }
   }
 
@@ -611,7 +645,7 @@ function handleRollPendingDice(state: GameState, rng: Rng): EngineResult {
 
     const rolledDice = draft.dice ?? 1;
     const movement = movementDiceForToken(draft, token, rolledDice);
-    const canRelease = (draft.diceBase ?? rolledDice) === 6;
+    const canRelease = canReleaseFromBase(draft, seat, draft.diceBase ?? rolledDice);
     const move = buildTokenMove(token, movement.value, movement.reverse, canRelease);
     if (!move) {
       // The extra roll is valid but this token cannot legally use the resulting

@@ -1,4 +1,15 @@
-export type FactionId = 'doom' | 'scarlet' | 'thor' | 'sentry';
+export type FactionId =
+  | 'doom'
+  | 'scarlet'
+  | 'thor'
+  | 'sentry'
+  | 'strange'
+  | 'blackpanther'
+  | 'ghostrider'
+  | 'storm';
+
+export type SigilKind =
+  'mask' | 'crown' | 'bolt' | 'sun' | 'eye' | 'claw' | 'flame' | 'cloud';
 
 export interface FactionPalette {
   primary: string;
@@ -21,7 +32,7 @@ export interface FactionConfig {
   theme: string;
   skillTheme: string;
   tagline: string;
-  sigil: 'mask' | 'crown' | 'bolt' | 'sun';
+  sigil: SigilKind;
   defaultSeat: 0 | 1 | 2 | 3;
   palette: FactionPalette;
 }
@@ -119,9 +130,110 @@ export const FACTIONS: Record<FactionId, FactionConfig> = {
       uiTo: '#130b02',
     },
   },
+  strange: {
+    id: 'strange',
+    name: 'Doctor Strange',
+    heroSubtitle: 'Sorcerer Supreme',
+    theme: 'Mystic Arts / Time & Reality',
+    skillTheme: 'Mystic Arts',
+    tagline: 'Reality bends to the mystic arts.',
+    sigil: 'eye',
+    defaultSeat: 0,
+    palette: {
+      primary: '#6f4cff',
+      accent: '#c9b8ff',
+      glow: '#8f6bff',
+      deep: '#24104f',
+      dark: '#0e0620',
+      base: '#1b0b3d',
+      lane: '#5630c4',
+      tile: '#6f4cff',
+      metal: '#5b4a86',
+      uiFrom: '#22105a',
+      uiTo: '#0b0418',
+    },
+  },
+  blackpanther: {
+    id: 'blackpanther',
+    name: 'Black Panther',
+    heroSubtitle: 'King of Wakanda',
+    theme: 'Vibranium / Kinetic Energy',
+    skillTheme: 'Vibranium',
+    tagline: 'The claws of Wakanda strike true.',
+    sigil: 'claw',
+    defaultSeat: 1,
+    palette: {
+      primary: '#d63cff',
+      accent: '#f2b8ff',
+      glow: '#e45cff',
+      deep: '#3f0b52',
+      dark: '#17051e',
+      base: '#2c0839',
+      lane: '#a82ac9',
+      tile: '#d63cff',
+      metal: '#75507f',
+      uiFrom: '#3a0a4d',
+      uiTo: '#120418',
+    },
+  },
+  ghostrider: {
+    id: 'ghostrider',
+    name: 'Ghost Rider',
+    heroSubtitle: 'Spirit of Vengeance',
+    theme: 'Hellfire / Vengeance',
+    skillTheme: 'Hellfire',
+    tagline: 'Vengeance rides with hellfire.',
+    sigil: 'flame',
+    defaultSeat: 2,
+    palette: {
+      primary: '#ff6a1a',
+      accent: '#ffd0a3',
+      glow: '#ff8a3c',
+      deep: '#5a1c05',
+      dark: '#1f0800',
+      base: '#3d1003',
+      lane: '#c94e0f',
+      tile: '#ff6a1a',
+      metal: '#7a4a33',
+      uiFrom: '#3c1104',
+      uiTo: '#130400',
+    },
+  },
+  storm: {
+    id: 'storm',
+    name: 'Storm',
+    heroSubtitle: 'Weather Goddess',
+    theme: 'Wind & Lightning',
+    skillTheme: 'Stormcraft',
+    tagline: 'The skies answer her command.',
+    sigil: 'cloud',
+    defaultSeat: 3,
+    palette: {
+      primary: '#dbe7ff',
+      accent: '#ffffff',
+      glow: '#b9e0ff',
+      deep: '#39445e',
+      dark: '#121724',
+      base: '#262f45',
+      lane: '#8aa3c9',
+      tile: '#dbe7ff',
+      metal: '#707e99',
+      uiFrom: '#272f44',
+      uiTo: '#0a0e17',
+    },
+  },
 };
 
-export const FACTION_ORDER: FactionId[] = ['doom', 'scarlet', 'thor', 'sentry'];
+export const FACTION_ORDER: FactionId[] = [
+  'doom',
+  'scarlet',
+  'thor',
+  'sentry',
+  'strange',
+  'blackpanther',
+  'ghostrider',
+  'storm',
+];
 
 export const FACTION_LIST: FactionConfig[] = FACTION_ORDER.map((id) => FACTIONS[id]);
 
@@ -134,6 +246,10 @@ export const HERO_DISPLAY_NAMES: Record<FactionId, string> = {
   scarlet: 'Scarlet Witch',
   thor: 'Thor',
   sentry: 'The Sentry',
+  strange: 'Doctor Strange',
+  blackpanther: 'Black Panther',
+  ghostrider: 'Ghost Rider',
+  storm: 'Storm',
 };
 
 export function getHeroDisplayName(id: FactionId): string {

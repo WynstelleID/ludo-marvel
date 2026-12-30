@@ -299,6 +299,68 @@ export function FactionSigil({
           <circle cx="32" cy="32" r="4.2" fill="currentColor" />
         </>
       ) : null}
+      {sigil === 'eye' ? (
+        <>
+          <path
+            d="M6 32q26-22 52 0-26 22-52 0Z"
+            fill="currentColor"
+            fillOpacity="0.18"
+            {...stroke}
+          />
+          <circle cx="32" cy="32" r="10" fill="none" {...stroke} />
+          <circle cx="32" cy="32" r="4.6" fill="currentColor" />
+          <path
+            d="M32 6v8M32 50v8M12 12l6 6M52 12l-6 6"
+            fill="none"
+            {...stroke}
+            strokeWidth={2.2}
+          />
+        </>
+      ) : null}
+      {sigil === 'claw' ? (
+        <>
+          {[-14, 0, 14].map((offset) => (
+            <path
+              key={offset}
+              d={`M${32 + offset} 8q-9 14-9 24t9 24q7-12 7-24t-7-24Z`}
+              fill="currentColor"
+              fillOpacity="0.4"
+              {...stroke}
+            />
+          ))}
+          <path d="M12 52q20 8 40 0" fill="none" {...stroke} strokeWidth={2.4} />
+        </>
+      ) : null}
+      {sigil === 'flame' ? (
+        <>
+          <path
+            d="M32 6c8 14 20 18 20 34a20 20 0 0 1-40 0c0-10 7-15 10-24 2 8 5 9 6 3 1-6-1-9 4-13Z"
+            fill="currentColor"
+            fillOpacity="0.32"
+            {...stroke}
+          />
+          <path
+            d="M32 36c4 6 8 8 8 14a8 8 0 0 1-16 0c0-5 4-7 5-11 1 4 2 4 3-3Z"
+            fill="currentColor"
+          />
+        </>
+      ) : null}
+      {sigil === 'cloud' ? (
+        <>
+          <path
+            d="M17 42a10 10 0 0 1 1-20 13 13 0 0 1 24-4 11 11 0 0 1 3 22H19Z"
+            fill="currentColor"
+            fillOpacity="0.24"
+            {...stroke}
+          />
+          <path
+            d="M23 50l-5 8M32 50l-3 9M42 50l4 8"
+            fill="none"
+            {...stroke}
+            strokeWidth={2.6}
+          />
+        </>
+      ) : null}
     </svg>
   );
 }

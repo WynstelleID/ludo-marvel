@@ -49,6 +49,9 @@ const TOKEN_EFFECT_TEXT: Partial<
   stunned: { label: 'Stunned', detail: 'Move attempt consumes the roll' },
   mjolnirFlight: { label: 'Mjolnir Flight', detail: 'Next move adds D3' },
   sharedTileProtection: { label: 'Shared Tile', detail: 'Protected from stomp' },
+  stompShield: { label: 'Stomp Shield', detail: 'Cannot be stomped until it moves' },
+  chained: { label: 'Ghostly Chains', detail: 'Next move is 2 squares shorter' },
+  disarmed: { label: 'Gale Force', detail: 'Cannot capture on next move' },
 };
 
 export function getTokenStatus(state: GameState, token: TokenState): TokenStatus {

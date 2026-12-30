@@ -6,7 +6,10 @@ export type StatusEffectType =
   | 'twistingHex'
   | 'stunned'
   | 'mjolnirFlight'
-  | 'sharedTileProtection';
+  | 'sharedTileProtection'
+  | 'stompShield'
+  | 'chained'
+  | 'disarmed';
 
 export const ALL_STATUS_EFFECT_TYPES: StatusEffectType[] = [
   'skipNextTurn',
@@ -17,6 +20,9 @@ export const ALL_STATUS_EFFECT_TYPES: StatusEffectType[] = [
   'stunned',
   'mjolnirFlight',
   'sharedTileProtection',
+  'stompShield',
+  'chained',
+  'disarmed',
 ];
 
 export interface StatusEffectDefinition {
@@ -126,6 +132,39 @@ export const STATUS_EFFECT_CONFIG: Record<StatusEffectType, StatusEffectDefiniti
     consumptionCondition: 'Expires when either protected token moves.',
     expirationCondition: 'Removed when either token leaves the tile or returns home.',
     color: '#ffe08a',
+  },
+  stompShield: {
+    type: 'stompShield',
+    name: 'Stomp Shield',
+    description: 'The shielded token cannot be stomped until it moves.',
+    target: 'token',
+    triggerEvent: 'TOKEN_MOVED',
+    duration: 'Until the token moves',
+    consumptionCondition: 'Consumed after the shielded token completes a move.',
+    expirationCondition: 'Removed if the token moves or reaches home.',
+    color: '#c9b8ff',
+  },
+  chained: {
+    type: 'chained',
+    name: 'Ghostly Chains',
+    description: 'The chained token moves 2 squares less on its next move (minimum 1).',
+    target: 'token',
+    triggerEvent: 'MOVE_TOKEN',
+    duration: '1 move',
+    consumptionCondition: 'Consumed after the chained token completes a move.',
+    expirationCondition: 'Removed if the token is captured or reaches home.',
+    color: '#ff8a3c',
+  },
+  disarmed: {
+    type: 'disarmed',
+    name: 'Gale Force',
+    description: 'The disarmed token cannot capture on its next move.',
+    target: 'token',
+    triggerEvent: 'MOVE_TOKEN',
+    duration: '1 move',
+    consumptionCondition: 'Consumed after the disarmed token completes a move.',
+    expirationCondition: 'Removed if the token is captured or reaches home.',
+    color: '#b9e0ff',
   },
 };
 

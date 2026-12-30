@@ -1877,3 +1877,286 @@ describe('Auto Play single-token move helper', () => {
     expect(getSingleAutoMove(stuck)).toBeNull();
   });
 });
+
+describe('Doctor Strange skills', () => {
+  it('MYSTIC WARD keeps Strange tokens from being targeted by enemy skills', () => {
+    const state = createMatch(['doom', 'strange'], 'strange-ward');
+    state.players[0]!.gauge = 1;
+    setProgress(state, 0, 0, 5);
+    setProgress(state, 0, 1, 10); // second Doom token so Doom's D2 passive stays off
+    setProgress(state, 2, 0, 20);
+    const begin = reduce(
+      state,
+      { type: 'BEGIN_SKILL', skillType: 'active' },
+      scriptedRng([]),
+    );
+    // No valid targets: the only enemy token outside base is warded.
+    expect(begin.ok).toBe(false);
+    if (!begin.ok) expect(begin.code).toBe('SKILL_NO_TARGETS');
+  });
+
+  it('MYSTIC SHIELD prevents a shielded token from being stomped until it moves', () => {
+    const state = createMatch(['strange', 'doom'], 'strange-shield');
+    state.players[0]!.gauge = 1;
+    setProgress(state, 0, 0, 30); // Strange token on ring 30 (not safe)
+    setProgress(state, 0, 1, 20);
+    setProgress(state, 2, 0, 0); // Doom token on ring 26; roll 4 lands on ring 30
+    const begin = ok(
+      reduce(state, { type: 'BEGIN_SKILL', skillType: 'active' }, scriptedRng([])),
+    );
+    const confirmed = ok(
+      reduce(
+        begin.state,
+        { type: 'CONFIRM_SKILL', targetTokenIds: ['s0-t0'] },
+        scriptedRng([]),
+      ),
+    );
+    expect(confirmed.state.phase).toBe('roll');
+    expect(getTokenStatuses(confirmed.state, 's0-t0', 'stompShield')).toHaveLength(1);
+
+    // Control: without the shield, the same Doom move would stomp Strange.
+    const unshielded = createMatch(['strange', 'doom'], 'strange-unshielded');
+    setProgress(unshielded, 0, 0, 30);
+    setProgress(unshielded, 2, 0, 0);
+    unshielded.activeIndex = 1;
+    unshielded.phase = 'move';
+    unshielded.dice = 4;
+    unshielded.diceBase = 4;
+    const control = ok(
+      reduce(unshielded, { type: 'MOVE_TOKEN', tokenId: 's2-t0' }, scriptedRng([])),
+    );
+    expect(control.state.players[0]?.tokens[0]?.progress).toBe(-1);
+    expect(eventsOf(control.events, 'TOKENS_CAPTURED')).toHaveLength(1);
+
+    // With Mystic Shield active, Doom's roll 4 lands on ring 30 but cannot stomp.
+    confirmed.state.activeIndex = 1;
+    confirmed.state.phase = 'move';
+    confirmed.state.dice = 4;
+    confirmed.state.diceBase = 4;
+    const moved = ok(
+      reduce(confirmed.state, { type: 'MOVE_TOKEN', tokenId: 's2-t0' }, scriptedRng([])),
+    );
+    expect(moved.state.players[2]?.tokens[0]?.progress).toBe(4);
+    expect(moved.state.players[0]?.tokens[0]?.progress).toBe(30);
+    expect(eventsOf(moved.events, 'TOKENS_CAPTURED')).toHaveLength(0);
+  });
+
+  it('MIRROR DIMENSION swaps one own token with one enemy token', () => {
+    const state = createMatch(['strange', 'doom'], 'strange-swap');
+    state.players[0]!.gauge = 3;
+    setProgress(state, 0, 0, 10);
+    setProgress(state, 0, 1, 20);
+    setProgress(state, 2, 0, 30);
+    const begin = ok(
+      reduce(state, { type: 'BEGIN_SKILL', skillType: 'ultimate' }, scriptedRng([])),
+    );
+    // Selecting two own tokens is rejected.
+    const invalid = reduce(
+      begin.state,
+      { type: 'CONFIRM_SKILL', targetTokenIds: ['s0-t0', 's0-t1'] },
+      scriptedRng([]),
+    );
+    expect(invalid.ok).toBe(false);
+    const confirmed = ok(
+      reduce(
+        begin.state,
+        { type: 'CONFIRM_SKILL', targetTokenIds: ['s0-t0', 's2-t0'] },
+        scriptedRng([]),
+      ),
+    );
+    expect(confirmed.state.players[0]?.tokens[0]?.progress).toBe(30);
+    expect(confirmed.state.players[2]?.tokens[0]?.progress).toBe(10);
+    expect(eventsOf(confirmed.events, 'TOKEN_MOVED')).toHaveLength(2);
+  });
+});
+
+describe('Black Panther skills', () => {
+  it('VIBRANIUM SUIT blocks forced backward movement from enemy skills', () => {
+    const state = createMatch(['doom', 'blackpanther'], 'panther-suit');
+    state.players[0]!.gauge = 1;
+    setProgress(state, 0, 0, 5);
+    setProgress(state, 0, 1, 10); // second Doom token so Doom's D2 passive stays off
+    setProgress(state, 2, 0, 20);
+    const begin = reduce(
+      state,
+      { type: 'BEGIN_SKILL', skillType: 'active' },
+      scriptedRng([]),
+    );
+    // Doombots pushes backward: Black Panther is immune, so there are no targets.
+    expect(begin.ok).toBe(false);
+    if (!begin.ok) expect(begin.code).toBe('SKILL_NO_TARGETS');
+  });
+
+  it('KINETIC CLAW pushes one enemy token back 2 squares', () => {
+    const state = createMatch(['blackpanther', 'scarlet'], 'panther-claw');
+    state.players[0]!.gauge = 1;
+    setProgress(state, 0, 0, 10);
+    setProgress(state, 0, 1, 20);
+    setProgress(state, 2, 0, 15);
+    const begin = ok(
+      reduce(state, { type: 'BEGIN_SKILL', skillType: 'active' }, scriptedRng([])),
+    );
+    const confirmed = ok(
+      reduce(
+        begin.state,
+        { type: 'CONFIRM_SKILL', targetTokenIds: ['s2-t0'] },
+        scriptedRng([]),
+      ),
+    );
+    expect(confirmed.state.players[2]?.tokens[0]?.progress).toBe(13);
+    expect(confirmed.state.players[0]?.gauge).toBe(0);
+  });
+
+  it('WAKANDA FOREVER advances up to two own tokens by 3 squares', () => {
+    const state = createMatch(['blackpanther', 'scarlet'], 'panther-ult');
+    state.players[0]!.gauge = 3;
+    setProgress(state, 0, 0, 10);
+    setProgress(state, 0, 1, 30);
+    const begin = ok(
+      reduce(state, { type: 'BEGIN_SKILL', skillType: 'ultimate' }, scriptedRng([])),
+    );
+    const confirmed = ok(
+      reduce(
+        begin.state,
+        { type: 'CONFIRM_SKILL', targetTokenIds: ['s0-t0', 's0-t1'] },
+        scriptedRng([]),
+      ),
+    );
+    expect(confirmed.state.players[0]?.tokens[0]?.progress).toBe(13);
+    expect(confirmed.state.players[0]?.tokens[1]?.progress).toBe(33);
+    expect(confirmed.state.players[0]?.gauge).toBe(0);
+  });
+});
+
+describe('Ghost Rider skills', () => {
+  it('PENANCE STARE drags the attacker back 1 after stomping a Ghost Rider token', () => {
+    const state = createMatch(['doom', 'ghostrider'], 'ghost-penance');
+    setProgress(state, 0, 0, 40); // Doom on ring 40, roll 3 lands on ring 43
+    setProgress(state, 0, 1, 5); // second Doom token so Doom's D2 passive stays off
+    setProgress(state, 2, 0, 17); // Ghost Rider start 39? seat 2 start 26 -> ring 43
+    state.phase = 'move';
+    state.dice = 3;
+    state.diceBase = 3;
+    const stomp = ok(
+      reduce(state, { type: 'MOVE_TOKEN', tokenId: 's0-t0' }, scriptedRng([])),
+    );
+    expect(stomp.state.players[2]?.tokens[0]?.progress).toBe(-1);
+    // Doom's token landed on progress 43 then got dragged back 1 to 42.
+    expect(stomp.state.players[0]?.tokens[0]?.progress).toBe(42);
+    expect(eventsOf(stomp.events, 'TOKEN_PUSHED_BACK')).toHaveLength(1);
+  });
+
+  it('GHOSTLY CHAINS shortens the chained token next move by 2', () => {
+    const state = createMatch(['ghostrider', 'scarlet'], 'ghost-chains');
+    state.players[0]!.gauge = 1;
+    setProgress(state, 0, 0, 10);
+    setProgress(state, 0, 1, 20);
+    setProgress(state, 2, 0, 15);
+    const begin = ok(
+      reduce(state, { type: 'BEGIN_SKILL', skillType: 'active' }, scriptedRng([])),
+    );
+    const confirmed = ok(
+      reduce(
+        begin.state,
+        { type: 'CONFIRM_SKILL', targetTokenIds: ['s2-t0'] },
+        scriptedRng([]),
+      ),
+    );
+    expect(getTokenStatuses(confirmed.state, 's2-t0', 'chained')).toHaveLength(1);
+    confirmed.state.activeIndex = 1;
+    confirmed.state.phase = 'move';
+    confirmed.state.dice = 5;
+    confirmed.state.diceBase = 5;
+    const moves = computeValidMoves(confirmed.state, 2, 5);
+    // 5 - 2 = 3 movement for the chained token; other tokens unaffected (none).
+    expect(moves.find((m) => m.tokenId === 's2-t0')).toMatchObject({
+      fromProgress: 15,
+      toProgress: 18,
+    });
+  });
+
+  it('SPIRIT STORM pushes up to 4 enemy tokens back 2 squares', () => {
+    const state = createMatch(['ghostrider', 'scarlet'], 'ghost-storm');
+    state.players[0]!.gauge = 3;
+    setProgress(state, 0, 0, 10);
+    setProgress(state, 0, 1, 20);
+    setProgress(state, 2, 0, 15);
+    setProgress(state, 2, 1, 30);
+    const begin = ok(
+      reduce(state, { type: 'BEGIN_SKILL', skillType: 'ultimate' }, scriptedRng([])),
+    );
+    const confirmed = ok(
+      reduce(
+        begin.state,
+        { type: 'CONFIRM_SKILL', targetTokenIds: ['s2-t0', 's2-t1'] },
+        scriptedRng([]),
+      ),
+    );
+    expect(confirmed.state.players[2]?.tokens[0]?.progress).toBe(13);
+    expect(confirmed.state.players[2]?.tokens[1]?.progress).toBe(28);
+  });
+});
+
+describe('Storm skills', () => {
+  it('TAILWIND lets Storm deploy from base on a 5 or 6', () => {
+    const state = createMatch(['storm', 'doom'], 'storm-tailwind');
+    const fiveRoll = ok(reduce(state, { type: 'ROLL' }, scriptedRng([5])));
+    const moves = computeValidMoves(fiveRoll.state, 0, 5);
+    expect(moves.filter((m) => m.exitsBase)).toHaveLength(4);
+    // Non-Storm players still need a 6 to deploy.
+    const doomState = createMatch(['doom', 'storm'], 'storm-tailwind-doom');
+    const doomRoll = ok(reduce(doomState, { type: 'ROLL' }, scriptedRng([5])));
+    expect(computeValidMoves(doomRoll.state, 0, 5)).toHaveLength(0);
+  });
+
+  it('GALE FORCE disarms a token so its next move cannot capture', () => {
+    const state = createMatch(['storm', 'scarlet'], 'storm-gale');
+    state.players[0]!.gauge = 1;
+    setProgress(state, 0, 0, 10);
+    setProgress(state, 0, 1, 20);
+    setProgress(state, 2, 0, 15);
+    const begin = ok(
+      reduce(state, { type: 'BEGIN_SKILL', skillType: 'active' }, scriptedRng([])),
+    );
+    const confirmed = ok(
+      reduce(
+        begin.state,
+        { type: 'CONFIRM_SKILL', targetTokenIds: ['s2-t0'] },
+        scriptedRng([]),
+      ),
+    );
+    expect(getTokenStatuses(confirmed.state, 's2-t0', 'disarmed')).toHaveLength(1);
+    // Scarlet start is 0, so progress 15 is ring 15. Move Scarlet to ring 6 via progress 6, Storm to ring 5.
+    confirmed.state.activeIndex = 1;
+    confirmed.state.phase = 'move';
+    confirmed.state.dice = 2;
+    confirmed.state.diceBase = 2;
+    setProgress(confirmed.state, 2, 0, 5);
+    setProgress(confirmed.state, 0, 0, 6);
+    const move = ok(
+      reduce(confirmed.state, { type: 'MOVE_TOKEN', tokenId: 's2-t0' }, scriptedRng([])),
+    );
+    expect(move.state.players[0]?.tokens[0]?.progress).toBe(6);
+    expect(eventsOf(move.events, 'TOKENS_CAPTURED')).toHaveLength(0);
+    expect(getTokenStatuses(move.state, 's2-t0')).toHaveLength(0);
+  });
+
+  it('EYE OF THE STORM grants a Stomp Shield to the selected own tokens', () => {
+    const state = createMatch(['storm', 'doom'], 'storm-eye');
+    state.players[0]!.gauge = 3;
+    setProgress(state, 0, 0, 10);
+    setProgress(state, 0, 1, 20);
+    const begin = ok(
+      reduce(state, { type: 'BEGIN_SKILL', skillType: 'ultimate' }, scriptedRng([])),
+    );
+    const confirmed = ok(
+      reduce(
+        begin.state,
+        { type: 'CONFIRM_SKILL', targetTokenIds: ['s0-t0', 's0-t1'] },
+        scriptedRng([]),
+      ),
+    );
+    expect(getTokenStatuses(confirmed.state, 's0-t0', 'stompShield')).toHaveLength(1);
+    expect(getTokenStatuses(confirmed.state, 's0-t1', 'stompShield')).toHaveLength(1);
+  });
+});

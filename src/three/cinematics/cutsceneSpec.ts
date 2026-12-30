@@ -27,6 +27,26 @@ const BASE_CAMERAS: Record<FactionId, CinematicCamera> = {
     target: [0, 3.4, 0],
     fov: 42,
   },
+  strange: {
+    position: [-7.6, 10.4, 13.4],
+    target: [0, 3.2, 0],
+    fov: 43,
+  },
+  blackpanther: {
+    position: [10.2, 8.8, 10.6],
+    target: [0, 3.15, 0],
+    fov: 42,
+  },
+  ghostrider: {
+    position: [-10.4, 9.8, 9.2],
+    target: [0, 3.25, 0],
+    fov: 44,
+  },
+  storm: {
+    position: [0.6, 13.6, 12.8],
+    target: [0, 3.3, 0],
+    fov: 45,
+  },
 };
 
 export function getCutsceneCamera(

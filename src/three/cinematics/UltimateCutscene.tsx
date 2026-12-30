@@ -77,6 +77,12 @@ function UltimateCutsceneScene({ cutscene, displayedState }: CutsceneSceneProps)
   const isThor = cutscene.factionId === 'thor';
   const isScarlet = cutscene.factionId === 'scarlet';
   const isDoom = cutscene.factionId === 'doom';
+  const isStrange = cutscene.factionId === 'strange';
+  const isPanther = cutscene.factionId === 'blackpanther';
+  const isGhost = cutscene.factionId === 'ghostrider';
+  const isStorm = cutscene.factionId === 'storm';
+  const hasMotifRings =
+    isDoom || isScarlet || isThor || isStrange || isPanther || isGhost || isStorm;
 
   const fx = useMemo(() => {
     const wave = additiveMaterial(palette.glow, 0.8);
@@ -104,6 +110,10 @@ function UltimateCutsceneScene({ cutscene, displayedState }: CutsceneSceneProps)
       emissive: '#5fe0ff',
       emissiveIntensity: 0.9,
     });
+    const mandala = additiveMaterial(palette.accent, 0.8);
+    const flame = additiveMaterial('#ff7a1a', 0.85);
+    const claw = additiveMaterial(palette.accent, 0.95);
+    const bolt = additiveMaterial('#e4fbff', 0.9);
     return {
       wave,
       ringA,
@@ -114,6 +124,10 @@ function UltimateCutsceneScene({ cutscene, displayedState }: CutsceneSceneProps)
       orbShell,
       targetRing,
       hammer,
+      mandala,
+      flame,
+      claw,
+      bolt,
     };
   }, [isScarlet, isSentry, palette.accent, palette.glow, palette.primary]);
 
@@ -128,6 +142,10 @@ function UltimateCutsceneScene({ cutscene, displayedState }: CutsceneSceneProps)
       fx.orbShell.dispose();
       fx.targetRing.dispose();
       fx.hammer.dispose();
+      fx.mandala.dispose();
+      fx.flame.dispose();
+      fx.claw.dispose();
+      fx.bolt.dispose();
     },
     [fx],
   );
@@ -178,6 +196,7 @@ function UltimateCutsceneScene({ cutscene, displayedState }: CutsceneSceneProps)
   const waveRef = useRef<THREE.Mesh>(null);
   const voidCoreRef = useRef<THREE.Group>(null);
   const hammerRef = useRef<THREE.Group>(null);
+  const motifRef = useRef<THREE.Group>(null);
   const beamRefs = useRef<Array<THREE.Mesh | null>>([]);
   const targetOrbRefs = useRef<Array<THREE.Mesh | null>>([]);
   const targetRingRefs = useRef<Array<THREE.Mesh | null>>([]);
@@ -224,7 +243,21 @@ function UltimateCutsceneScene({ cutscene, displayedState }: CutsceneSceneProps)
 
     const hero = heroRef.current;
     if (hero) {
-      const baseLift = isDoom ? 2.85 : isScarlet ? 2.6 : isThor ? 2.75 : 2.55;
+      const baseLift = isDoom
+        ? 2.85
+        : isScarlet
+          ? 2.6
+          : isThor
+            ? 2.75
+            : isStrange
+              ? 2.7
+              : isPanther
+                ? 2.6
+                : isGhost
+                  ? 2.65
+                  : isStorm
+                    ? 2.9
+                    : 2.55;
       const lift =
         baseLift +
         Math.sin(elapsed * 0.0016 * motion) * 0.1 +
@@ -307,6 +340,20 @@ function UltimateCutsceneScene({ cutscene, displayedState }: CutsceneSceneProps)
       hammerRef.current.rotation.z = 0.35;
       hammerRef.current.visible = cutscene.phase !== 'restore';
     }
+    if (motifRef.current) {
+      motifRef.current.rotation.y = elapsed * 0.0012 * motion;
+      motifRef.current.scale.setScalar(
+        0.9 + attackImpulse * 0.14 + easeOutCubic(clamp01(castProgress * 1.4)) * 0.12,
+      );
+      motifRef.current.visible = cutscene.phase !== 'restore';
+    }
+    fx.mandala.opacity = cutscene.phase === 'restore' ? 0 : 0.35 + attackImpulse * 0.45;
+    fx.flame.opacity = cutscene.phase === 'restore' ? 0 : 0.45 + attackImpulse * 0.45;
+    fx.claw.opacity = cutscene.phase === 'restore' ? 0 : 0.4 + attackStrength * 0.55;
+    fx.bolt.opacity =
+      cutscene.phase === 'restore'
+        ? 0
+        : 0.25 + Math.abs(Math.sin(elapsed * 0.012 * motion)) * 0.75;
 
     fx.targetRing.opacity = 0.45 + attackImpulse * 0.45;
     fx.orbShell.opacity = isSentry ? fx.orbShell.opacity : 0.25 + attackImpulse * 0.45;
@@ -356,7 +403,21 @@ function UltimateCutsceneScene({ cutscene, displayedState }: CutsceneSceneProps)
     }
   });
 
-  const heroLift = isDoom ? 2.85 : isScarlet ? 2.6 : isThor ? 2.75 : 2.55;
+  const heroLift = isDoom
+    ? 2.85
+    : isScarlet
+      ? 2.6
+      : isThor
+        ? 2.75
+        : isStrange
+          ? 2.7
+          : isPanther
+            ? 2.6
+            : isGhost
+              ? 2.65
+              : isStorm
+                ? 2.9
+                : 2.55;
   const ringY = heroLift + 1.55;
 
   return (
@@ -385,7 +446,7 @@ function UltimateCutsceneScene({ cutscene, displayedState }: CutsceneSceneProps)
         ) : null}
       </group>
 
-      {isDoom || isScarlet || isThor ? (
+      {hasMotifRings ? (
         <>
           <mesh ref={ringARef} position={[0, ringY, 0]} rotation={[Math.PI / 2, 0, 0]}>
             <torusGeometry args={[1.85, 0.05, 10, 72]} />
@@ -396,6 +457,61 @@ function UltimateCutsceneScene({ cutscene, displayedState }: CutsceneSceneProps)
             <primitive object={fx.ringB} attach="material" />
           </mesh>
         </>
+      ) : null}
+
+      {isStrange || isPanther || isGhost || isStorm ? (
+        <group ref={motifRef} position={[0, ringY, 0]}>
+          {isStrange ? (
+            <group rotation={[Math.PI / 2, 0, 0]}>
+              {[0, 1, 2].map((index) => (
+                <mesh
+                  key={index}
+                  rotation={[0, 0, (index / 3) * Math.PI]}
+                  scale={1 - index * 0.16}
+                >
+                  <torusGeometry args={[1.45, 0.022, 6, 48]} />
+                  <primitive object={fx.mandala} attach="material" />
+                </mesh>
+              ))}
+            </group>
+          ) : null}
+          {isPanther
+            ? [-0.75, 0, 0.75].map((offset, index) => (
+                <mesh
+                  key={index}
+                  position={[offset, 0, 0]}
+                  rotation={[0.2, 0, 0.3 + index * 0.18]}
+                >
+                  <coneGeometry args={[0.12, 1.5, 6]} />
+                  <primitive object={fx.claw} attach="material" />
+                </mesh>
+              ))
+            : null}
+          {isGhost
+            ? [0, 1, 2, 3].map((index) => (
+                <mesh
+                  key={index}
+                  position={[
+                    Math.cos((index / 4) * Math.PI * 2) * 0.9,
+                    Math.sin((index / 4) * Math.PI * 2) * 0.9,
+                    0,
+                  ]}
+                  rotation={[0, 0, (index / 4) * Math.PI * 2]}
+                >
+                  <coneGeometry args={[0.22, 1.05, 8]} />
+                  <primitive object={fx.flame} attach="material" />
+                </mesh>
+              ))
+            : null}
+          {isStorm
+            ? [0, 1, 2].map((index) => (
+                <mesh key={index} rotation={[0, 0, (index / 3) * Math.PI]}>
+                  <boxGeometry args={[5.4, 0.035, 0.035]} />
+                  <primitive object={fx.bolt} attach="material" />
+                </mesh>
+              ))
+            : null}
+        </group>
       ) : null}
 
       <mesh ref={waveRef} position={[0, 0.16, 0]} rotation={[-Math.PI / 2, 0, 0]}>

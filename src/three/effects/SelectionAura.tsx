@@ -137,6 +137,46 @@ function particleStyle(
         wobble: 0.05,
         randomDirection: false,
       };
+    case 'strange':
+      return {
+        colors: [palette.glow, palette.accent, '#e8ddff', '#ffffff'],
+        radius: [0.36, 0.64],
+        speed: [0.95, 1.6],
+        rise: [0.75, 1.2],
+        range: [0.84, 1.24],
+        wobble: 0.08,
+        randomDirection: false,
+      };
+    case 'blackpanther':
+      return {
+        colors: [palette.glow, palette.accent, '#ffffff', '#f6e0ff'],
+        radius: [0.33, 0.56],
+        speed: [1.35, 2.05],
+        rise: [0.5, 0.86],
+        range: [0.78, 1.12],
+        wobble: 0.04,
+        randomDirection: false,
+      };
+    case 'ghostrider':
+      return {
+        colors: [palette.glow, palette.accent, '#ffe6c2', '#ffffff'],
+        radius: [0.4, 0.66],
+        speed: [0.9, 1.65],
+        rise: [1.0, 1.7],
+        range: [0.92, 1.36],
+        wobble: 0.11,
+        randomDirection: false,
+      };
+    case 'storm':
+      return {
+        colors: ['#ffffff', palette.glow, palette.accent, '#d6ecff'],
+        radius: [0.3, 0.68],
+        speed: [1.4, 2.3],
+        rise: [1.1, 2.0],
+        range: [0.94, 1.42],
+        wobble: 0.14,
+        randomDirection: true,
+      };
   }
 }
 
@@ -254,25 +294,35 @@ function buildAuraAssets(
 
   const arcGeometries: THREE.BufferGeometry[] = [];
   let arcMaterial: THREE.MeshBasicMaterial | null = null;
-  if (factionId === 'thor') {
+  if (factionId === 'thor' || factionId === 'storm') {
     arcGeometries.push(
       buildArcGeometry(rand, 0.2, 1.18),
       buildArcGeometry(rand, 2.4, 1.05),
       buildArcGeometry(rand, 4.3, 1.28),
     );
-    arcMaterial = additiveMaterial('#e4fbff', 0);
+    arcMaterial = additiveMaterial(factionId === 'storm' ? '#ffffff' : '#e4fbff', 0);
   }
 
   const raysGeometry =
-    factionId === 'sentry'
+    factionId === 'sentry' || factionId === 'storm'
       ? (() => {
-          const geometry = new THREE.BoxGeometry(0.045, 0.015, 1);
+          const geometry = new THREE.BoxGeometry(
+            factionId === 'storm' ? 0.03 : 0.045,
+            factionId === 'storm' ? 0.012 : 0.015,
+            1,
+          );
           geometry.translate(0, 0, 0.5);
           return geometry;
         })()
       : null;
   const raysMaterial =
-    factionId === 'sentry' ? additiveMaterial(palette.accent, 0, THREE.DoubleSide) : null;
+    factionId === 'sentry' || factionId === 'storm'
+      ? additiveMaterial(
+          factionId === 'storm' ? '#eaf6ff' : palette.accent,
+          0,
+          THREE.DoubleSide,
+        )
+      : null;
 
   const haloGeometry = new THREE.TorusGeometry(
     factionId === 'sentry' ? 0.36 : 0.33,
@@ -466,7 +516,11 @@ export function SelectionAura({
       });
     }
 
-    if (factionId === 'thor' && thorGroupRef.current && auraAssets.arcMaterial) {
+    if (
+      (factionId === 'thor' || factionId === 'storm') &&
+      thorGroupRef.current &&
+      auraAssets.arcMaterial
+    ) {
       thorGroupRef.current.rotation.y = time * 0.9 * motionScale;
       auraAssets.arcMaterial.opacity = 0.78 + Math.abs(Math.sin(time * 11.5)) * 0.2;
       arcRefs.current.forEach((arc, index) => {
@@ -555,7 +609,7 @@ export function SelectionAura({
           ))
         : null}
 
-      {factionId === 'thor' && auraAssets.arcMaterial ? (
+      {(factionId === 'thor' || factionId === 'storm') && auraAssets.arcMaterial ? (
         <group ref={thorGroupRef}>
           {auraAssets.arcGeometries.map((geometry, index) => (
             <mesh
@@ -585,7 +639,9 @@ export function SelectionAura({
         </group>
       ) : null}
 
-      {factionId === 'sentry' && auraAssets.raysGeometry && auraAssets.raysMaterial ? (
+      {(factionId === 'sentry' || factionId === 'storm') &&
+      auraAssets.raysGeometry &&
+      auraAssets.raysMaterial ? (
         <group ref={raysGroupRef} position={[0, 0.07, 0]}>
           {Array.from({ length: 10 }, (_, index) => (
             <mesh

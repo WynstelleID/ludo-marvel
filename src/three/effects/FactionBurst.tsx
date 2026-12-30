@@ -177,6 +177,42 @@ function factionStyle(factionId: FactionId, palette: FactionPalette): FactionSty
         up: 0.68,
         speed: 1.0,
       };
+    case 'strange':
+      return {
+        colors: [palette.glow, palette.accent, palette.primary, '#e8ddff'],
+        swirl: 2.1,
+        drag: 1.2,
+        gravity: -1.2,
+        up: 0.8,
+        speed: 0.95,
+      };
+    case 'blackpanther':
+      return {
+        colors: [palette.glow, palette.accent, palette.primary, '#ffffff'],
+        swirl: 0.35,
+        drag: 1.6,
+        gravity: 0.18,
+        up: 0.5,
+        speed: 1.15,
+      };
+    case 'ghostrider':
+      return {
+        colors: [palette.glow, palette.accent, '#ffd9a8', '#ffffff'],
+        swirl: 1.7,
+        drag: 1.25,
+        gravity: -2.4,
+        up: 1.05,
+        speed: 1.08,
+      };
+    case 'storm':
+      return {
+        colors: ['#ffffff', palette.glow, palette.accent, '#dceeff'],
+        swirl: 1.3,
+        drag: 1.0,
+        gravity: -0.6,
+        up: 1.15,
+        speed: 1.35,
+      };
   }
 }
 
@@ -214,6 +250,12 @@ interface BurstAssets {
   knotMaterial: THREE.MeshBasicMaterial | null;
   rayGeometry: THREE.BoxGeometry | null;
   rayMaterial: THREE.MeshBasicMaterial | null;
+  mandalaGeometry: THREE.TorusGeometry | null;
+  mandalaMaterial: THREE.MeshBasicMaterial | null;
+  clawGeometry: THREE.ConeGeometry | null;
+  clawMaterial: THREE.MeshBasicMaterial | null;
+  flameGeometry: THREE.ConeGeometry | null;
+  flameMaterial: THREE.MeshBasicMaterial | null;
   lightningGeometries: THREE.TubeGeometry[];
   lightningMaterial: THREE.MeshBasicMaterial | null;
 }
@@ -467,10 +509,31 @@ function buildBurstAssets(
       : null;
 
   const rayGeometry =
-    factionId === 'sentry' ? new THREE.BoxGeometry(0.065, 0.03, 1) : null;
+    factionId === 'sentry' || factionId === 'storm'
+      ? new THREE.BoxGeometry(
+          factionId === 'storm' ? 0.035 : 0.065,
+          factionId === 'storm' ? 0.02 : 0.03,
+          1,
+        )
+      : null;
   if (rayGeometry) rayGeometry.translate(0, 0, 0.5);
   const rayMaterial =
-    factionId === 'sentry'
+    factionId === 'sentry' || factionId === 'storm'
+      ? new THREE.MeshBasicMaterial({
+          color: factionId === 'storm' ? '#dceeff' : palette.accent,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          toneMapped: false,
+          fog: false,
+        })
+      : null;
+
+  const mandalaGeometry =
+    factionId === 'strange' ? new THREE.TorusGeometry(0.95, 0.022, 6, 60) : null;
+  const mandalaMaterial =
+    factionId === 'strange'
       ? new THREE.MeshBasicMaterial({
           color: palette.accent,
           transparent: true,
@@ -482,18 +545,48 @@ function buildBurstAssets(
         })
       : null;
 
+  const clawGeometry =
+    factionId === 'blackpanther' ? new THREE.ConeGeometry(0.07, 1.2, 5) : null;
+  const clawMaterial =
+    factionId === 'blackpanther'
+      ? new THREE.MeshBasicMaterial({
+          color: palette.accent,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          toneMapped: false,
+          fog: false,
+        })
+      : null;
+
+  const flameGeometry =
+    factionId === 'ghostrider' ? new THREE.ConeGeometry(0.13, 0.95, 6) : null;
+  const flameMaterial =
+    factionId === 'ghostrider'
+      ? new THREE.MeshBasicMaterial({
+          color: '#ffb347',
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          toneMapped: false,
+          fog: false,
+        })
+      : null;
+
   const lightningGeometries =
-    factionId === 'thor'
+    factionId === 'thor' || factionId === 'storm'
       ? createLightningGeometries(
           hashString(id) ^ 0x51ab,
           Math.max(cfg.beamHeight, 4.6) + 1.1,
-          3,
+          factionId === 'storm' ? 5 : 3,
         )
       : [];
   const lightningMaterial =
-    factionId === 'thor'
+    factionId === 'thor' || factionId === 'storm'
       ? new THREE.MeshBasicMaterial({
-          color: '#c6f6ff',
+          color: factionId === 'storm' ? '#ffffff' : '#c6f6ff',
           transparent: true,
           opacity: 0,
           blending: THREE.AdditiveBlending,
@@ -524,6 +617,12 @@ function buildBurstAssets(
     knotMaterial,
     rayGeometry,
     rayMaterial,
+    mandalaGeometry,
+    mandalaMaterial,
+    clawGeometry,
+    clawMaterial,
+    flameGeometry,
+    flameMaterial,
     lightningGeometries,
     lightningMaterial,
   };
@@ -582,6 +681,7 @@ export function FactionBurst({ spec }: { spec: EffectSpec }) {
   const sigilGroupRef = useRef<THREE.Group>(null);
   const knotGroupRef = useRef<THREE.Group>(null);
   const rayGroupRef = useRef<THREE.Group>(null);
+  const motifGroupRef = useRef<THREE.Group>(null);
   const boltRefs = useRef<Array<THREE.Mesh | null>>([]);
 
   // Assets and compiled shaders are cached per variant/faction (see
@@ -718,6 +818,31 @@ export function FactionBurst({ spec }: { spec: EffectSpec }) {
       });
     }
 
+    if (assets.mandalaMaterial && motifGroupRef.current) {
+      assets.mandalaMaterial.opacity =
+        Math.min(1, elapsed / 0.1) * Math.pow(1 - progress, 1.2) * 0.85;
+      motifGroupRef.current.rotation.y = elapsed * 1.1;
+      motifGroupRef.current.scale.setScalar(
+        (0.45 + 0.85 * easeOutCubic(clamp01(progress * 3.2))) * (cfg.ringRadius / 2.2),
+      );
+    }
+    if (assets.clawMaterial && motifGroupRef.current) {
+      assets.clawMaterial.opacity =
+        Math.min(1, elapsed / 0.08) * Math.pow(1 - progress, 1.35) * 0.9;
+      motifGroupRef.current.rotation.y = elapsed * 2.2;
+      motifGroupRef.current.scale.setScalar(
+        (0.5 + 0.8 * easeOutCubic(clamp01(progress * 3.5))) * (cfg.ringRadius / 2.2),
+      );
+    }
+    if (assets.flameMaterial && motifGroupRef.current) {
+      assets.flameMaterial.opacity =
+        Math.min(1, elapsed / 0.08) * Math.pow(1 - progress, 1.15) * 0.9;
+      motifGroupRef.current.rotation.y = elapsed * 1.5;
+      motifGroupRef.current.scale.setScalar(
+        (0.55 + 0.7 * easeOutCubic(clamp01(progress * 3.2))) * (cfg.ringRadius / 2.2),
+      );
+    }
+
     effectLightRegistry.set(`burst:${spec.id}`, {
       intensity:
         cfg.lightIntensity *
@@ -834,6 +959,55 @@ export function FactionBurst({ spec }: { spec: EffectSpec }) {
           material={assets.lightningMaterial!}
         />
       ))}
+
+      {assets.mandalaGeometry && assets.mandalaMaterial ? (
+        <group ref={motifGroupRef}>
+          {[0, 1, 2].map((index) => (
+            <mesh
+              key={index}
+              geometry={assets.mandalaGeometry!}
+              material={assets.mandalaMaterial!}
+              rotation={[Math.PI / 2 + index * 0.35, index * 0.6, 0]}
+              scale={1 - index * 0.16}
+            />
+          ))}
+        </group>
+      ) : null}
+
+      {assets.clawGeometry && assets.clawMaterial ? (
+        <group ref={motifGroupRef}>
+          {[-0.55, 0, 0.55].map((offset, index) => (
+            <mesh
+              key={index}
+              geometry={assets.clawGeometry!}
+              material={assets.clawMaterial!}
+              position={[offset, cfg.beamHeight * 0.35, 0]}
+              rotation={[0.25, 0, 0.25 + index * 0.16]}
+            />
+          ))}
+        </group>
+      ) : null}
+
+      {assets.flameGeometry && assets.flameMaterial ? (
+        <group ref={motifGroupRef}>
+          {[0, 1, 2, 3].map((index) => {
+            const angle = (index / 4) * Math.PI * 2;
+            return (
+              <mesh
+                key={index}
+                geometry={assets.flameGeometry!}
+                material={assets.flameMaterial!}
+                position={[
+                  Math.cos(angle) * cfg.ringRadius * 0.42,
+                  cfg.flashY,
+                  Math.sin(angle) * cfg.ringRadius * 0.42,
+                ]}
+                rotation={[Math.sin(angle) * 0.35, 0, -Math.cos(angle) * 0.35]}
+              />
+            );
+          })}
+        </group>
+      ) : null}
     </group>
   );
 }
