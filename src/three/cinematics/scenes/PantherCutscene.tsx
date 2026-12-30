@@ -137,7 +137,9 @@ export function PantherCutscene({
         group.scale.setScalar(
           CUTSCENE_TOKEN_SCALE * (1 + Math.sin(Math.PI * travel) * 0.06),
         );
-        group.visible = phase === 'restore' || travel < 0.995;
+        // The board pawn stays hidden until the cutscene clears, so the clone
+        // must remain visible at its destination through all phases.
+        group.visible = true;
       }
 
       const slash = slashRefs.current[index];

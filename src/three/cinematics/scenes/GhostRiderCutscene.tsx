@@ -159,7 +159,9 @@ export function GhostRiderCutscene({
           0,
         );
         group.scale.setScalar(CUTSCENE_TOKEN_SCALE);
-        group.visible = phase === 'restore' || push < 0.995;
+        // The board pawn stays hidden until the cutscene clears, so the clone
+        // must remain visible at its destination through all phases.
+        group.visible = true;
       }
 
       const flames = targetFlameRefs.current[index];

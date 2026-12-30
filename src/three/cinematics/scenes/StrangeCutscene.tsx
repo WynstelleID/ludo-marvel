@@ -158,22 +158,23 @@ export function StrangeCutscene({
       // Pawn i travels from its start anchor to its resolved (swapped) end.
       const from = target.start;
       const to = target.end;
-      // Cross through the midpoint slightly above the board, shrinking at the
-      // centre so the pair appear to pass through each other's mirror.
+      // Cross through the midpoint slightly above the board, with a gentle
+      // mid-swap squash so the pawns read as passing through the mirror — but
+      // never so small that they look like they vanished.
       const x = from[0] + (to[0] - from[0]) * swapT;
       const z = from[2] + (to[2] - from[2]) * swapT;
       const arc = Math.sin(Math.PI * swapT) * 0.85;
-      const squeeze = 1 - Math.sin(Math.PI * swapT) * 0.85;
+      const squeeze = 1 - Math.sin(Math.PI * swapT) * 0.28;
       group.position.set(
         x,
         from[1] + arc + Math.sin(elapsed * 0.006 * motion + index) * 0.02,
         z,
       );
       group.rotation.set(0, target.facing + swapT * Math.PI * 2, 0);
-      group.scale.setScalar(Math.max(0.06, CUTSCENE_TOKEN_SCALE * squeeze));
+      group.scale.setScalar(CUTSCENE_TOKEN_SCALE * squeeze);
       // The board pawns stay hidden until the cutscene ends, so the clone must
-      // remain visible at its destination through the restore phase.
-      group.visible = phase === 'restore' || swapT < 0.985;
+      // remain visible at its destination through all phases.
+      group.visible = true;
     }
 
     // Mirror glint orbs orbiting the gate
