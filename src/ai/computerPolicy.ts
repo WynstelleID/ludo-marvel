@@ -3,6 +3,7 @@ import {
   getRingGlobalIndex,
   isSafeRingIndex,
 } from '../game/board/geometry';
+import type { ComStrategy } from '../config/constants';
 import {
   computeValidMoves,
   findCapturableTokens,
@@ -20,14 +21,39 @@ import type { ActiveSkillType, GameState, Seat, ValidMove } from '../game/engine
 export type ComputerRollDecision =
   { action: 'useSkill'; skillType: ActiveSkillType } | { action: 'roll' };
 
+export interface ComputerPolicyOptions {
+  /**
+   * Gauge economy for the computer player.
+   * - `save` (default): hold Gauge until the Ultimate is affordable.
+   * - `aggressive`: spend Gauge on the Active skill as soon as it is available.
+   */
+  strategy?: ComStrategy;
+  /**
+   * Gauge threshold the computer keeps in reserve before spending on Active.
+   * Defaults to the faction's Ultimate Gauge cost (3).
+   */
+  holdGaugeUntil?: number;
+}
+
 export function decideComputerRollAction(
   state: GameState,
   seat: Seat,
   skillUsedThisTurn = false,
+  options: ComputerPolicyOptions = {},
 ): ComputerRollDecision {
   if (!skillUsedThisTurn) {
     const ultimate = getSkillAvailability(state, seat, 'ultimate');
     if (ultimate.available) return { action: 'useSkill', skillType: 'ultimate' };
+
+    const strategy = options.strategy ?? 'save';
+    if (strategy === 'save') {
+      const holdGaugeUntil = options.holdGaugeUntil ?? ultimate.cost;
+      const gauge = state.players[seat]?.gauge ?? 0;
+      // Hold Gauge until the Ultimate is affordable; only the Ultimate is
+      // allowed to spend once the threshold is reached.
+      if (gauge < holdGaugeUntil) return { action: 'roll' };
+    }
+
     const active = getSkillAvailability(state, seat, 'active');
     if (active.available) return { action: 'useSkill', skillType: 'active' };
   }
@@ -87,7 +113,8 @@ export function chooseComputerSkillTargets(
   if (options.length === 0) return null;
 
   const pending = state.pendingSkill;
-  const ownTokenTarget = pending.targetType === 'ownToken';
+  const ownTokenTarget =
+    pending.targetType === 'ownToken' || pending.targetType === 'upToOwnTokens';
   const sorted = [...options].sort((a, b) => {
     const scoreDiff =
       targetOptionScore(b, state, pending.seat, ownTokenTarget) -
@@ -98,6 +125,23 @@ export function chooseComputerSkillTargets(
       ? 1
       : -1;
   });
+
+  if (pending.targetType === 'ownAndEnemyTokens') {
+    const own = sorted.find(
+      (option) => option.target.kind === 'token' && option.seat === pending.seat,
+    );
+    const enemy = sorted.find(
+      (option) => option.target.kind === 'token' && option.seat !== pending.seat,
+    );
+    if (!own || !enemy) return null;
+    return {
+      targetTokenIds: [
+        (own.target as { kind: 'token'; tokenId: string }).tokenId,
+        (enemy.target as { kind: 'token'; tokenId: string }).tokenId,
+      ],
+      targetSeats: [],
+    };
+  }
 
   const maxTargets = Math.min(pending.maxTargets, sorted.length);
   if (maxTargets < pending.minTargets || maxTargets <= 0) return null;
@@ -126,7 +170,12 @@ export function scoreComputerMove(state: GameState, seat: Seat, move: ValidMove)
   if (move.toProgress === FINISH_PROGRESS) score += 10000;
   if (move.exitsBase) score += 220;
   if (move.toProgress >= 0 && move.toProgress <= 50) {
-    const captures = findCapturableTokens(state, seat, move.toProgress).length;
+    const captures = findCapturableTokens(
+      state,
+      seat,
+      move.toProgress,
+      move.tokenId,
+    ).length;
     score += captures * 1800;
     const ringIndex = getRingGlobalIndex(seat, move.toProgress);
     if (ringIndex !== null && isSafeRingIndex(ringIndex)) score += 45;

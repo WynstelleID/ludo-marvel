@@ -7,6 +7,7 @@ import {
 import { getActiveSeat } from '../game/engine/moves';
 import { getPendingDiceActorSeat } from '../game/engine/types';
 import { useGameStore } from '../stores/gameStore';
+import { useSettingsStore } from '../stores/settingsStore';
 import { useUiStore } from '../stores/uiStore';
 
 export const COMPUTER_TURN_DELAY_MS = {
@@ -22,6 +23,7 @@ export function useComputerTurn(): void {
   const showResults = useGameStore((state) => state.showResults);
   const pauseOpen = useUiStore((state) => state.pauseOpen);
   const screen = useUiStore((state) => state.screen);
+  const comStrategy = useSettingsStore((state) => state.comStrategy);
   const usedSkillKeyRef = useRef<string | null>(null);
 
   const pendingDice = displayedState?.pendingDice ?? null;
@@ -133,7 +135,9 @@ export function useComputerTurn(): void {
       }
       if (current.phase === 'roll') {
         const skillUsed = usedSkillKeyRef.current === turnKey;
-        const decision = decideComputerRollAction(current, activeSeat, skillUsed);
+        const decision = decideComputerRollAction(current, activeSeat, skillUsed, {
+          strategy: comStrategy,
+        });
         if (decision.action === 'useSkill') {
           usedSkillKeyRef.current = turnKey;
           store.beginSkill(decision.skillType, true);
@@ -183,5 +187,6 @@ export function useComputerTurn(): void {
     showResults,
     pauseOpen,
     screen,
+    comStrategy,
   ]);
 }

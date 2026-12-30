@@ -5,7 +5,7 @@ import { usePwaInstall } from '../../hooks/usePwaInstall';
 import { useReducedMotion } from '../../hooks/useMediaQuery';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useUiStore } from '../../stores/uiStore';
-import type { QualitySetting } from '../../config/constants';
+import type { ComStrategy, QualitySetting } from '../../config/constants';
 import { FACTION_LIST } from '../../config/factions';
 import { getAllSkillDefinitions } from '../../game/skills/config';
 import { InstallAppButton } from './InstallAppButton';
@@ -24,6 +24,19 @@ const QUALITY_OPTIONS: { value: QualitySetting; label: string; hint: string }[] 
   { value: 'low', label: 'Low', hint: 'Faster on weaker hardware' },
 ];
 
+const COM_STRATEGY_OPTIONS: { value: ComStrategy; label: string; hint: string }[] = [
+  {
+    value: 'save',
+    label: 'Save for Ultimate',
+    hint: 'Holds Gauge until the Ultimate is affordable',
+  },
+  {
+    value: 'aggressive',
+    label: 'Aggressive',
+    hint: 'Spends Gauge on Active skills right away',
+  },
+];
+
 export function SettingsModal() {
   const open = useUiStore((state) => state.settingsOpen);
   const closeSettings = useUiStore((state) => state.closeSettings);
@@ -36,11 +49,13 @@ export function SettingsModal() {
   const musicMuted = useSettingsStore((state) => state.musicMuted);
   const sfxMuted = useSettingsStore((state) => state.sfxMuted);
   const quality = useSettingsStore((state) => state.quality);
+  const comStrategy = useSettingsStore((state) => state.comStrategy);
   const setMusicVolume = useSettingsStore((state) => state.setMusicVolume);
   const setSfxVolume = useSettingsStore((state) => state.setSfxVolume);
   const toggleMusicMuted = useSettingsStore((state) => state.toggleMusicMuted);
   const toggleSfxMuted = useSettingsStore((state) => state.toggleSfxMuted);
   const setQuality = useSettingsStore((state) => state.setQuality);
+  const setComStrategy = useSettingsStore((state) => state.setComStrategy);
 
   useEffect(() => {
     if (!open) return;
@@ -275,6 +290,54 @@ export function SettingsModal() {
                 <p className="mt-2 text-[10px] leading-relaxed text-slate-400/70">
                   Auto adjusts shadows, particle density, and render resolution. Lower
                   quality keeps weaker devices smooth.
+                </p>
+              </section>
+
+              <section aria-labelledby="com-settings-title">
+                <h3
+                  id="com-settings-title"
+                  className="mb-3 text-[10px] font-black uppercase tracking-[0.26em] text-sky-200/65"
+                >
+                  Computer strategy
+                </h3>
+                <div
+                  className="grid grid-cols-2 gap-2"
+                  role="group"
+                  aria-label="Computer strategy"
+                >
+                  {COM_STRATEGY_OPTIONS.map((option) => {
+                    const selected = comStrategy === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        className={`focus-ring rounded-2xl border p-3 text-left transition ${
+                          selected
+                            ? 'border-sky-300/65 bg-gradient-to-br from-sky-500/25 to-indigo-600/20 text-white shadow-[0_0_28px_rgba(70,130,255,0.16)]'
+                            : 'border-white/[0.08] bg-black/20 text-slate-300 hover:border-slate-400/35 hover:bg-slate-800/30'
+                        }`}
+                        aria-pressed={selected}
+                        onClick={() => {
+                          setComStrategy(option.value);
+                          audioManager.playClick();
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-bold">{option.label}</span>
+                          {selected ? (
+                            <CheckIcon className="h-3.5 w-3.5 text-sky-300" />
+                          ) : null}
+                        </div>
+                        <div className="mt-1 text-[10px] leading-snug text-slate-400/80">
+                          {option.hint}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-2 text-[10px] leading-relaxed text-slate-400/70">
+                  Save for Ultimate makes COM hold 1–2 Gauge until it can afford its
+                  Ultimate (3 bars). Aggressive spends Gauge on Active skills right away.
                 </p>
               </section>
 

@@ -28,6 +28,13 @@ export const TIMINGS = {
 
 export type QualitySetting = 'auto' | 'high' | 'low';
 
+/**
+ * Computer opponent skill economy.
+ * - `save` (default): COM holds its Gauge until it can afford the Ultimate.
+ * - `aggressive`: COM spends 1–2 Gauge on its Active skill whenever it can.
+ */
+export type ComStrategy = 'save' | 'aggressive';
+
 export interface QualityProfile {
   tier: 'high' | 'low';
   dpr: number;

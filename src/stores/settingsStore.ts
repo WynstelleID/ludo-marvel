@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { QualitySetting } from '../config/constants';
+import type { ComStrategy, QualitySetting } from '../config/constants';
 
 interface SettingsState {
   musicVolume: number;
@@ -8,6 +8,7 @@ interface SettingsState {
   musicMuted: boolean;
   sfxMuted: boolean;
   quality: QualitySetting;
+  comStrategy: ComStrategy;
   setMusicVolume: (value: number) => void;
   setSfxVolume: (value: number) => void;
   toggleMusicMuted: () => void;
@@ -15,6 +16,7 @@ interface SettingsState {
   setMusicMuted: (value: boolean) => void;
   setSfxMuted: (value: boolean) => void;
   setQuality: (value: QualitySetting) => void;
+  setComStrategy: (value: ComStrategy) => void;
 }
 
 function clampVolume(value: number): number {
@@ -30,6 +32,7 @@ export const useSettingsStore = create<SettingsState>()(
       musicMuted: false,
       sfxMuted: false,
       quality: 'auto',
+      comStrategy: 'save',
       setMusicVolume: (value) => set({ musicVolume: clampVolume(value) }),
       setSfxVolume: (value) => set({ sfxVolume: clampVolume(value) }),
       toggleMusicMuted: () => set((state) => ({ musicMuted: !state.musicMuted })),
@@ -37,6 +40,7 @@ export const useSettingsStore = create<SettingsState>()(
       setMusicMuted: (value) => set({ musicMuted: value }),
       setSfxMuted: (value) => set({ sfxMuted: value }),
       setQuality: (value) => set({ quality: value }),
+      setComStrategy: (value) => set({ comStrategy: value }),
     }),
     {
       name: 'ludo-marvel-settings',
@@ -47,6 +51,7 @@ export const useSettingsStore = create<SettingsState>()(
         musicMuted: state.musicMuted,
         sfxMuted: state.sfxMuted,
         quality: state.quality,
+        comStrategy: state.comStrategy,
       }),
     },
   ),

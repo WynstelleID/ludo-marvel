@@ -24,7 +24,7 @@ function setProgress(
 }
 
 describe('computer roll and skill decisions', () => {
-  it('prefers Ultimate at 3 Gauge, then Active at 1–2 Gauge, then rolls', () => {
+  it('prefers Ultimate at 3 Gauge, saves Gauge at 1-2, then rolls', () => {
     const state = createMatch(['scarlet', 'doom'], 'ai-roll', [
       { name: 'COM 1', participantType: 'computer' },
       { name: 'Player 1', participantType: 'human' },
@@ -38,15 +38,50 @@ describe('computer roll and skill decisions', () => {
     });
     expect(decideComputerRollAction(state, 0, true)).toEqual({ action: 'roll' });
 
+    // Default strategy saves Gauge for the Ultimate instead of spending it on Active.
     state.players[0]!.gauge = 2;
-    expect(decideComputerRollAction(state, 0)).toEqual({
-      action: 'useSkill',
-      skillType: 'active',
-    });
-    expect(decideComputerRollAction(state, 0, true)).toEqual({ action: 'roll' });
+    expect(decideComputerRollAction(state, 0)).toEqual({ action: 'roll' });
+    state.players[0]!.gauge = 1;
+    expect(decideComputerRollAction(state, 0)).toEqual({ action: 'roll' });
 
     state.players[0]!.gauge = 0;
     expect(decideComputerRollAction(state, 0)).toEqual({ action: 'roll' });
+  });
+
+  it('spends Active at 1-2 Gauge under the aggressive strategy', () => {
+    const state = createMatch(['scarlet', 'doom'], 'ai-roll-aggressive', [
+      { name: 'COM 1', participantType: 'computer' },
+      { name: 'Player 1', participantType: 'human' },
+    ]);
+    setProgress(state, 2, 0, 10);
+    state.players[0]!.gauge = 2;
+    expect(decideComputerRollAction(state, 0, false, { strategy: 'aggressive' })).toEqual(
+      { action: 'useSkill', skillType: 'active' },
+    );
+    state.players[0]!.gauge = 1;
+    expect(decideComputerRollAction(state, 0, false, { strategy: 'aggressive' })).toEqual(
+      { action: 'useSkill', skillType: 'active' },
+    );
+  });
+
+  it('respects a custom holdGaugeUntil threshold', () => {
+    const state = createMatch(['scarlet', 'doom'], 'ai-roll-threshold', [
+      { name: 'COM 1', participantType: 'computer' },
+      { name: 'Player 1', participantType: 'human' },
+    ]);
+    setProgress(state, 2, 0, 10);
+    state.players[0]!.gauge = 2;
+    // Holding until 2 lets the COM spend on Active at 2 Gauge.
+    expect(
+      decideComputerRollAction(state, 0, false, {
+        strategy: 'save',
+        holdGaugeUntil: 2,
+      }),
+    ).toEqual({ action: 'useSkill', skillType: 'active' });
+    // Default threshold (3) keeps saving at 2 Gauge.
+    expect(decideComputerRollAction(state, 0, false, { strategy: 'save' })).toEqual({
+      action: 'roll',
+    });
   });
 
   it('picks the highest-value up-to-two token targets for Doombots', () => {
@@ -58,7 +93,11 @@ describe('computer roll and skill decisions', () => {
     setProgress(state, 2, 0, 5);
     setProgress(state, 2, 1, 30);
     setProgress(state, 2, 2, 15);
-    const begin = reduce(state, { type: 'BEGIN_SKILL', skillType: 'active' }, fixedRoll(6, 1));
+    const begin = reduce(
+      state,
+      { type: 'BEGIN_SKILL', skillType: 'active' },
+      fixedRoll(6, 1),
+    );
     expect(begin.ok).toBe(true);
     if (!begin.ok) return;
     expect(chooseComputerSkillTargets(begin.state)).toEqual({
@@ -76,7 +115,11 @@ describe('computer roll and skill decisions', () => {
     state.players[0]!.gauge = 3;
     setProgress(state, 1, 0, 30);
     setProgress(state, 2, 0, 5);
-    const begin = reduce(state, { type: 'BEGIN_SKILL', skillType: 'ultimate' }, fixedRoll(6, 1));
+    const begin = reduce(
+      state,
+      { type: 'BEGIN_SKILL', skillType: 'ultimate' },
+      fixedRoll(6, 1),
+    );
     expect(begin.ok).toBe(true);
     if (!begin.ok) return;
     expect(chooseComputerSkillTargets(begin.state)).toEqual({
@@ -95,7 +138,11 @@ describe('computer roll and skill decisions', () => {
     setProgress(state, 2, 1, 40);
     setProgress(state, 2, 2, 20);
     // t3 stays in base (still eligible for Thor Ultimate)
-    const begin = reduce(state, { type: 'BEGIN_SKILL', skillType: 'ultimate' }, fixedRoll(4, 2));
+    const begin = reduce(
+      state,
+      { type: 'BEGIN_SKILL', skillType: 'ultimate' },
+      fixedRoll(4, 2),
+    );
     expect(begin.ok).toBe(true);
     if (!begin.ok) return;
     expect(begin.state.pendingSkill).toMatchObject({ rollLimit: 2, maxTargets: 2 });
@@ -113,7 +160,11 @@ describe('computer roll and skill decisions', () => {
     state.players[0]!.gauge = 1;
     setProgress(state, 0, 0, 10);
     setProgress(state, 0, 1, 30);
-    const begin = reduce(state, { type: 'BEGIN_SKILL', skillType: 'active' }, fixedRoll(6, 1));
+    const begin = reduce(
+      state,
+      { type: 'BEGIN_SKILL', skillType: 'active' },
+      fixedRoll(6, 1),
+    );
     expect(begin.ok).toBe(true);
     if (!begin.ok) return;
     expect(chooseComputerSkillTargets(begin.state)).toEqual({
