@@ -25,10 +25,60 @@ const CUTSCENE_SUBTITLE: Record<string, string> = {
   storm: 'The skies bow to the Weather Goddess.',
 };
 
-function sentrySubtitle(phase: 'cast' | 'impact' | 'restore'): string {
-  if (phase === 'impact') return 'Dark cosmic energy consumes the chosen token.';
-  if (phase === 'restore') return 'The Void recedes — the golden guardian returns.';
-  return 'The golden guardian transforms into The Void.';
+/** Per-hero narration that changes as the cutscene moves cast → impact → restore. */
+const CUTSCENE_PHASE_LINES: Record<
+  string,
+  { cast: string; impact: string; restore: string }
+> = {
+  doom: {
+    cast: 'The sovereign of Latveria rises on a throne of emerald light.',
+    impact: 'A pressure wave forces the chosen pawns to their knees.',
+    restore: 'Latveria settles as the green fire fades.',
+  },
+  scarlet: {
+    cast: 'Chaos magic spirals outward in crimson hex rings.',
+    impact: 'The hexed pawn twists through warped reality.',
+    restore: 'Reality snaps back into place.',
+  },
+  thor: {
+    cast: 'Mjolnir spins up above the Thunder God.',
+    impact: 'Lightning cages the chosen rivals — they cannot move!',
+    restore: 'The storm clears and Thor lowers his hammer.',
+  },
+  sentry: {
+    cast: 'The golden guardian transforms into The Void.',
+    impact: 'The Void swallows the chosen pawn, then spits it back out.',
+    restore: 'The Void recedes — the golden guardian returns.',
+  },
+  strange: {
+    cast: 'A mandala gate opens behind the Sorcerer Supreme.',
+    impact: 'Two mirror portals swap the pawns across the dimension.',
+    restore: 'The mirror dimension closes.',
+  },
+  blackpanther: {
+    cast: 'Vibranium kinetic energy floods the King of Wakanda.',
+    impact: 'Claws rake the pawns forward along the track.',
+    restore: 'Wakanda’s power settles.',
+  },
+  ghostrider: {
+    cast: 'Hellfire erupts around the Spirit of Vengeance.',
+    impact: 'Burning chains drag the rivals backwards through the flames.',
+    restore: 'The flames die down into embers.',
+  },
+  storm: {
+    cast: 'The Weather Goddess rises on a climbing wind column.',
+    impact: 'Lightning domes seal the chosen pawns in the eye of the storm.',
+    restore: 'The tempest calms, leaving a calm eye around each pawn.',
+  },
+};
+
+function cutsceneSubtitle(
+  factionId: string,
+  phase: 'cast' | 'impact' | 'restore',
+): string {
+  const lines = CUTSCENE_PHASE_LINES[factionId];
+  if (lines) return lines[phase] ?? lines.cast;
+  return CUTSCENE_SUBTITLE[factionId] ?? '';
 }
 
 export function UltimateOverlay() {
@@ -58,27 +108,27 @@ export function UltimateOverlay() {
             className="absolute inset-0"
             style={{
               background: cosmic
-                ? 'radial-gradient(ellipse at 50% 42%, transparent 38%, rgba(46, 16, 101, 0.32) 72%, rgba(3, 2, 10, 0.9) 100%)'
-                : `radial-gradient(ellipse at 50% 42%, transparent 38%, ${palette.dark}66 72%, rgba(1, 2, 7, 0.9) 100%)`,
+                ? 'radial-gradient(ellipse at 50% 42%, transparent 46%, rgba(46, 16, 101, 0.26) 76%, rgba(3, 2, 10, 0.82) 100%)'
+                : `radial-gradient(ellipse at 50% 42%, transparent 46%, ${palette.dark}55 76%, rgba(1, 2, 7, 0.82) 100%)`,
             }}
           />
           <motion.div
-            className="absolute inset-x-0 top-0 h-1/3"
+            className="absolute inset-x-0 top-0 h-1/4"
             style={{
               background: cosmic
-                ? 'linear-gradient(180deg, rgba(2,2,10,0.72), transparent)'
-                : `linear-gradient(180deg, ${palette.dark}dd, transparent)`,
+                ? 'linear-gradient(180deg, rgba(2,2,10,0.55), transparent)'
+                : `linear-gradient(180deg, ${palette.dark}aa, transparent)`,
             }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.5 }}
           />
           <motion.div
-            className="absolute inset-x-0 bottom-0 h-[46%]"
+            className="absolute inset-x-0 bottom-0 h-[36%]"
             style={{
               background: cosmic
-                ? 'linear-gradient(0deg, rgba(2,2,10,0.95), rgba(4,3,12,0.6) 55%, transparent)'
-                : 'linear-gradient(0deg, rgba(2,4,10,0.95), rgba(3,5,10,0.56) 55%, transparent)',
+                ? 'linear-gradient(0deg, rgba(2,2,10,0.86), rgba(4,3,12,0.36) 55%, transparent)'
+                : 'linear-gradient(0deg, rgba(2,4,10,0.86), rgba(3,5,10,0.3) 55%, transparent)',
             }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -120,14 +170,16 @@ export function UltimateOverlay() {
               {CUTSCENE_TITLE[cutscene.factionId] ?? cutscene.name}
             </motion.h1>
             <motion.p
+              key={cutscene.phase}
               className="mt-4 max-w-xl text-xs font-semibold leading-relaxed text-slate-200/85 sm:text-sm"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: reducedMotion ? 0 : 0.85, duration: 0.45 }}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                delay: reducedMotion ? 0 : 0.2,
+                duration: reducedMotion ? 0.01 : 0.4,
+              }}
             >
-              {isSentry
-                ? sentrySubtitle(cutscene.phase)
-                : CUTSCENE_SUBTITLE[cutscene.factionId]}
+              {cutsceneSubtitle(cutscene.factionId, cutscene.phase)}
             </motion.p>
             <motion.div
               className="mt-7 h-[2px] w-40 rounded-full sm:w-56"

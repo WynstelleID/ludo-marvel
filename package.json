@@ -12,7 +12,8 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "icons": "node scripts/generate-icons.mjs"
+    "icons": "node scripts/generate-icons.mjs",
+    "cutscenes": "node scripts/render-cutscenes.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

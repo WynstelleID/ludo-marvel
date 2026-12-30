@@ -66,3 +66,43 @@ export function getCutsceneCamera(
     fov: bucket === 'tablet' ? base.fov + 4 : base.fov + 9,
   };
 }
+
+export interface CutsceneFocus {
+  /** World-space centroid of the affected pawns (x/z). */
+  center: [number, number];
+  /** Largest distance from the centroid to any affected pawn. */
+  spread: number;
+}
+
+/**
+ * Impact-phase camera: keeps the hero camera's viewing angle but pulls the
+ * lens down to frame the affected pawns, so the target effect is readable
+ * instead of happening at the far edge of the board.
+ */
+export function getCutsceneImpactCamera(
+  factionId: FactionId,
+  bucket: 'desktop' | 'tablet' | 'phone',
+  focus: CutsceneFocus,
+): CinematicCamera {
+  const base = BASE_CAMERAS[factionId];
+  const dir = [
+    base.position[0] - base.target[0],
+    base.position[1] - base.target[1],
+    base.position[2] - base.target[2],
+  ] as const;
+  const length = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+  const unit = [dir[0] / length, dir[1] / length, dir[2] / length] as const;
+  const targetY = 0.65;
+  const target: [number, number, number] = [focus.center[0], targetY, focus.center[1]];
+  const baseDistance = bucket === 'desktop' ? 9.6 : bucket === 'tablet' ? 11.4 : 13.8;
+  const distance = baseDistance + Math.min(focus.spread, 6) * 0.55;
+  return {
+    position: [
+      target[0] + unit[0] * distance,
+      target[1] + unit[1] * distance,
+      target[2] + unit[2] * distance,
+    ],
+    target,
+    fov: bucket === 'desktop' ? 46 : bucket === 'tablet' ? 48 : 52,
+  };
+}

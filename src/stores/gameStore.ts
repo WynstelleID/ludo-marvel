@@ -76,6 +76,8 @@ export interface CutsceneState {
   phase: CutscenePhase;
   startedAt: number;
   phaseStartedAt: number;
+  /** Planned impact length in ms (sum of the timeline steps after the cast). */
+  impactMs?: number;
 }
 
 export interface SkillSelections {
@@ -688,7 +690,21 @@ function nextCutsceneState(
     return { ...previous, phase: 'restore', phaseStartedAt: now };
   }
   if (previous.phase === 'restore') return null;
+  // Impact spans multiple timeline steps (gauge, status, movement). Keep the
+  // original impact start so per-step animations do not restart mid-effect.
+  if (previous.phase === 'impact') return previous;
   return { ...previous, phase: 'impact', phaseStartedAt: now };
+}
+
+function impactDurationFor(runtimeState: TimelineRuntime | null): number {
+  if (!runtimeState) return 0;
+  let total = 0;
+  for (let i = runtimeState.index + 1; i < runtimeState.steps.length; i += 1) {
+    const nextStep = runtimeState.steps[i]!;
+    if (nextStep.kind === 'ultimateEnd') break;
+    total += nextStep.duration;
+  }
+  return Math.max(1, total);
 }
 
 function applyStepStart(step: PresentationStep, now: number): void {
@@ -703,11 +719,16 @@ function applyStepStart(step: PresentationStep, now: number): void {
     current.overrides,
   );
 
+  let cutscene = nextCutsceneState(current.cutscene, step, now);
+  if (cutscene && step.kind === 'ultimateCast') {
+    cutscene = { ...cutscene, impactMs: impactDurationFor(runtime) };
+  }
+
   useGameStore.setState({
     activeStep: { step, startedAt: now },
     overrides,
     notifications: prependNotifications(current, notifications),
-    cutscene: nextCutsceneState(current.cutscene, step, now),
+    cutscene,
   });
 }
 

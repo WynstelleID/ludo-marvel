@@ -17,7 +17,7 @@ A local-multiplayer 3D Ludo board game for 2–4 players on one device, built wi
 - **Gauge system**: every player has 3 Gauge bars in the engine state (`PlayerState.gauge`). A token stomped back to base awards its owner 1 Gauge (capped at 3); Active skills cost 1 bar and Ultimates cost 3. The HUD shows three faction-colored bars per player with fill/consumption transitions, Gauge gain/spend notifications in the timeline, disabled skill buttons at insufficient Gauge, and an Ultimate highlight at full 3 bars.
 - **Twelve faction skills**: every hero has one Passive (free, automatic), one Active (1 Gauge, target mode + confirm/cancel), and one Ultimate (3 Gauge, target mode + cinematic cutscene). All effects live in the pure engine via `pendingSkill`/`confirmSkill` and centralized status effects; cancelling target mode never spends Gauge.
 - **Status effect system**: `skipNextTurn`, `d4NextRoll`, `hiddenDiceResult`, `luckHex`, `twistingHex`, `stunned`, `mjolnirFlight`, and `sharedTileProtection` are stored as unique `ActiveStatusEffect` entries with target player/token/pair, source, duration semantics, and consumption/expiry in the reducer. HUD token rows, player strips, skill panel, and 3D halo rings surface active effects.
-- **Ultimate cutscene system**: each Ultimate moves the camera to a faction-specific cinematic angle, renders a giant hero sequence with faction VFX (Doom command wave, Scarlet twisting curse, Thor storm + Mjolnir + lightning strikes, Sentry → The Void transformation with dark cosmic attack and restoration), displays the Ultimate title overlay, blocks gameplay interactions while locked, applies the effect through engine events, then restores the board camera and resumes the match.
+- **Ultimate cutscene system**: every hero has its own dedicated cinematic scene (`src/three/cinematics/scenes/*`) sharing one deterministic timeline harness. The hero transforms in its own way on a faction camera, then the camera pulls down to frame the affected pawns for a hero-specific impact sequence, and the board state is restored at the end. Per-hero scenes: Doom kneels the chosen player with a green pressure wave; Scarlet spins the target through crimson hex rings; Thor drops Mjolnir and cages rivals in lightning; Sentry turns the target black, sinks it into a pool of darkness, and raises it back; Strange swaps two pawns through mirrored portals; Black Panther rakes its pawns forward in a kinetic dash; Ghost Rider drags rivals back through hellfire; Storm seals pawns in a lightning eye. Target pawns are cloned (materials isolated) and hidden on the board while the cinematic plays, so the effect never interferes with token position, dice, or turn state; the title overlay narrates cast → impact → restore. The impact-phase camera frames the target centroid/spread, blocks gameplay interactions while locked, applies the effect through engine events, then restores the board camera and resumes the match.
 - **Faction capture / finish / victory effects**: timed through a presentation timeline that keeps visual motion separate from authoritative game state; Sentry/Thor stomp-defense passives use a D6 duel step with shield FX and push-back/shared-tile handling.
 - **Audio**: procedural background music and faction-specific synthesized sound effects via Web Audio, with independent music/SFX mute and volume controls. Audio unlocks on the first user gesture.
 - **PWA**: custom PNG icons, manifest, service worker precache, offline launch/play, install prompt, standalone mode, theme and loading splash.
@@ -36,7 +36,13 @@ npm run typecheck
 npm run lint
 npm run test         # engine + timeline unit tests
 npm run icons        # regenerate PWA icons into public/icons
+npm run cutscenes    # render Ultimate cutscene MP4s into public/cutscenes
 ```
+
+`npm run cutscenes` needs ffmpeg, Google Chrome, and a running dev server; pass
+hero IDs (`npm run cutscenes -- storm,thor`) to re-render a subset. It captures
+the live Three.js cutscene frame-by-frame with a virtual clock, offline-renders
+the ultimate SFX plus music bed, and encodes 1280×720 H.264/AAC MP4s.
 
 ## Architecture
 
@@ -56,7 +62,7 @@ src/
 │   ├── tokens/                   # procedural hero figures, rings, destination beacons
 │   ├── dice/                     # 3D die and tray
 │   ├── effects/                  # faction bursts, shield/status FX, Doombot/Mjolnir projectiles
-│   ├── cinematics/               # Ultimate camera specs + giant hero/Void transformation cutscenes
+│   ├── cinematics/               # per-hero Ultimate scenes, cutscene timing/targets/FX helpers, camera specs
 │   ├── environment/              # lights, sky, arena, ambient particles
 │   ├── camera/                   # responsive orbit camera + cinematic handoff/restore
 │   └── GameCanvas.tsx
@@ -100,7 +106,7 @@ The rules engine is pure TypeScript and imports neither React nor Three.js. Acti
 
   - **Finish extra roll**: bringing a token all the way home keeps the turn and grants one extra roll (never doubled when the same move is also a rolled 6). A successful Sentry/Thor passive defense still suppresses every extra turn.
   - **Hidden Dice Result** concealment only affects display: the actual value and movement are unchanged, and the next roll returns to normal visibility.
-- Active/ultimate effects use status events + timeline steps for notifications and 3D FX. Ultimate cutscenes activate on `SKILL_ACTIVATED (ultimate)`, keep `cutscene` state through effect/Gauge steps, restore on `SKILL_ULTIMATE_ENDED`, and clear on timeline finish; `CameraRig` disables orbit controls and animates to/from per-faction cinematic cameras.
+- Active/ultimate effects use status events + timeline steps for notifications and 3D FX. Ultimate cutscenes activate on `SKILL_ACTIVATED (ultimate)`, keep `cutscene` state through effect/Gauge steps (impact spans all of them), restore on `SKILL_ULTIMATE_ENDED`, and clear on timeline finish; `CameraRig` disables orbit controls, uses the per-faction cinematic camera during cast and a target-framing camera during impact. Cutscene target clones are built in `cutsceneTargets.ts` (anchors + start/end + path), pawn material cloning lives in `cutscenePawn.ts`, and the shared timing/pure helpers (`cutsceneTiming.ts`, `cutsceneMath.ts`) are unit tested.
 
 ### Setup flow, metadata, and AI
 
@@ -125,7 +131,7 @@ Board territories, lane tiles, sigils, and finish triangles derive their colors 
 
 ### Testing
 
-Unit tests cover match setup, participant name/type metadata, PvP/PvC configurations and assignment uniqueness/validation, computer roll/skill/target/move policy, base deployment, validation, safe/unsafe captures, multi-captures, exact finishing, turn order, extra turns (6, stomp, and finish), Gauge awards/caps/costs, manual pending-dice flows (Luck Hex extra roll, Flight of Mjolnir D3 roll, Sentry/Thor defense duels), all 12 skills (Doom D6 + D2 + Doombots + skip-turn Ultimate; Scarlet Mind Hex pass/stomp/dedupe + Luck Hex + Twisting Hex; Sentry Strength of Suns + Solar Blast hidden roll + Shadow of the Void; Thor Might of Asgardian + Flight of Mjolnir + D4 Ultimate disable/duration/cancel-cache/base-filter), status combinations and isolation, the four extra hero kits (Doctor Strange, Black Panther, Ghost Rider, Storm), 3D token aim-picking, and timeline expansion for dice/cutscenes/passive defense/Gauge/status steps (96 tests total).
+Unit tests cover match setup, participant name/type metadata, PvP/PvC configurations and assignment uniqueness/validation, computer roll/skill/target/move policy, base deployment, validation, safe/unsafe captures, multi-captures, exact finishing, turn order, extra turns (6, stomp, and finish), Gauge awards/caps/costs, manual pending-dice flows (Luck Hex extra roll, Flight of Mjolnir D3 roll, Sentry/Thor defense duels), all 12 skills (Doom D6 + D2 + Doombots + skip-turn Ultimate; Scarlet Mind Hex pass/stomp/dedupe + Luck Hex + Twisting Hex; Sentry Strength of Suns + Solar Blast hidden roll + Shadow of the Void; Thor Might of Asgardian + Flight of Mjolnir + D4 Ultimate disable/duration/cancel-cache/base-filter), status combinations and isolation, the four extra hero kits (Doctor Strange, Black Panther, Ghost Rider, Storm), 3D token aim-picking, and timeline expansion for dice/cutscenes/passive defense/Gauge/status steps (115 tests total).
 
 ## Asset note
 

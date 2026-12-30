@@ -14,6 +14,7 @@ import type { StatusEffectType } from '../../game/status/statusConfig';
 import type { TokenState, ValidMove } from '../../game/engine/types';
 import { useGameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
+import { getCutsceneHiddenTokenIds } from '../cinematics/cutsceneTargets';
 import { TokenFigure } from './TokenFigure';
 import {
   MARKER_HIT_CENTER_Y,
@@ -544,6 +545,7 @@ export function TokenLayer() {
   const locked = useGameStore((state) => state.locked);
   const showResults = useGameStore((state) => state.showResults);
   const skillSelections = useGameStore((state) => state.skillSelections);
+  const cutscene = useGameStore((state) => state.cutscene);
   const screen = useUiStore((state) => state.screen);
 
   const assets = useMemo(() => createTokenAssets(), []);
@@ -630,6 +632,14 @@ export function TokenLayer() {
       ? (displayedState.players[selectedToken.seat]?.factionId ?? null)
       : null;
 
+  // The cutscene renders cloned pawns for the affected tokens in its own
+  // choreography (e.g. Sentry's sinking pawn), so hide the real board pawns
+  // until the cinematic restores.
+  const cutsceneHiddenIds = useMemo(
+    () => getCutsceneHiddenTokenIds(cutscene, displayedState),
+    [cutscene, displayedState],
+  );
+
   const handleSelect = (clickedTokenId: string) => {
     const store = useGameStore.getState();
     if (!displayedState) return;
@@ -679,6 +689,7 @@ export function TokenLayer() {
   return (
     <group>
       {views.map((view) => {
+        if (cutsceneHiddenIds.has(view.token.id)) return null;
         const hasMotion = Boolean(view.motion);
         const targetable =
           canInteract && phase === 'skillTarget' && skillTargetIds.has(view.token.id);

@@ -9,7 +9,12 @@ import { useGameStore } from '../../stores/gameStore';
 import { useUiStore } from '../../stores/uiStore';
 import { getTopFrameBounds, getTraySide } from '../dice/trayLayout';
 import { fitDesktopTopView } from './topViewFit';
-import { getCutsceneCamera } from '../cinematics/cutsceneSpec';
+import {
+  getCutsceneCamera,
+  getCutsceneImpactCamera,
+  type CutsceneFocus,
+} from '../cinematics/cutsceneSpec';
+import { getCutsceneFocus } from '../cinematics/cutsceneTargets';
 
 type OrbitControlsRef = ComponentRef<typeof OrbitControls>;
 
@@ -314,6 +319,9 @@ export function CameraRig() {
   const cutsceneRef = useRef(cutscene);
   const bucketRef = useRef(bucket);
   const cutsceneId = cutscene?.id ?? null;
+  const displayedState = useGameStore((state) => state.displayedState);
+  const pendingState = useGameStore((state) => state.pendingState);
+  const cutsceneFocusRef = useRef<CutsceneFocus>({ center: [0, 0], spread: 0 });
   const prevCutsceneIdRef = useRef<string | null>(cutsceneId);
   const resetAnimRef = useRef<ResetAnimation | null>(null);
   const prevScreenRef = useRef(screen);
@@ -327,6 +335,9 @@ export function CameraRig() {
   reducedRef.current = reducedMotion;
   cutsceneRef.current = cutscene;
   bucketRef.current = bucket;
+  if (cutscene) {
+    cutsceneFocusRef.current = getCutsceneFocus(cutscene, displayedState, pendingState);
+  }
 
   const perspectiveCamera = camera as THREE.PerspectiveCamera;
 
@@ -462,10 +473,19 @@ export function CameraRig() {
     const activeCutscene = cutsceneRef.current;
     if (activeCutscene) {
       resetAnimRef.current = null;
-      const cinematic = getCutsceneCamera(activeCutscene.factionId, bucketRef.current);
+      const cinematic =
+        activeCutscene.phase === 'cast'
+          ? getCutsceneCamera(activeCutscene.factionId, bucketRef.current)
+          : getCutsceneImpactCamera(
+              activeCutscene.factionId,
+              bucketRef.current,
+              cutsceneFocusRef.current,
+            );
       _cinematicPos.fromArray(cinematic.position);
       _cinematicTarget.fromArray(cinematic.target);
-      const blend = 1 - Math.exp(-delta * 3.1);
+      // Pull in fast when the impact begins so the target effect is framed,
+      // but keep a steady blend while the scene settles and restores.
+      const blend = 1 - Math.exp(-delta * (activeCutscene.phase === 'cast' ? 3.1 : 3.6));
       perspectiveCamera.position.lerp(_cinematicPos, blend);
       controls.target.lerp(_cinematicTarget, blend);
       perspectiveCamera.fov += (cinematic.fov - perspectiveCamera.fov) * blend;
